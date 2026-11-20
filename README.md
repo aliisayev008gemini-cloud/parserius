@@ -4,6 +4,8 @@
 
 It never applies to anything. You stay in control.
 
+![The Jobs tab of the Google Sheet, filled with jobs from the job boards](docs/screenshot.png)
+
 ```
 Job boards (Remotive, RemoteOK, We Work Remotely, Himalayas) ──┐
                                                                ├──▶ Google Sheet ──▶ AI check ──▶ "Matches" tab

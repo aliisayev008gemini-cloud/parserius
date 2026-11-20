@@ -1,0 +1,12 @@
+# never commit secrets or personal exports
+.env
+*.env
+secrets*
+*.xlsx
+*.csv
+*.zip
+# saved LinkedIn pages / test data
+*_files/
+saved-pages/
+node_modules/
+.DS_Store

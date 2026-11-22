@@ -1,0 +1,47 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { loadExt } = require('./helpers/ext');
+
+const u = loadExt(['extension/common.js', 'extension/dash/util.js']);
+
+test('escapeHtml', () => {
+  assert.equal(u.g('escapeHtml')(`<img src=x onerror="a">&'`), '&lt;img src=x onerror=&quot;a&quot;&gt;&amp;&#39;');
+  assert.equal(u.g('escapeHtml')(null), '');
+  assert.equal(u.g('escapeHtml')(42), '42');
+});
+
+test('checkCompat flags old sheet code that answers like an add', () => {
+  const cc = u.g('checkCompat');
+  const old = cc({ ok: true, added: 0, skipped: 0, dupes: 0 });
+  assert.equal(old.ok, false);
+  assert.equal(old.message, 'Your sheet code is out of date. Update it (see Connection) — the dashboard needs version 2.');
+  assert.equal(cc({ ok: true, version: 1 }).ok, false);
+  assert.equal(cc({ ok: true, version: 2 }).ok, true);
+  assert.equal(cc({ ok: true, version: 3 }).ok, true);
+  assert.deepEqual(cc({ ok: false, error: 'bad token' }), { ok: false, message: 'bad token' });
+  assert.equal(cc(undefined).ok, false);
+});
+
+test('checklist order and done flags', () => {
+  const bc = u.g('buildChecklist');
+  const none = bc(null, {});
+  assert.deepEqual(none.map(x => x.id), ['connect', 'key', 'models', 'cv', 'prefs', 'schedule']);
+  assert.ok(none.every(x => !x.done && x.label));
+  const info = { ok: true, version: 2, keySet: true, prefsComplete: true, schedule: false };
+  const some = bc(info, { webAppUrl: 'u', token: 't', modelsTested: true, cvSaved: false });
+  assert.deepEqual(some.map(x => x.done), [true, true, true, false, true, false]);
+  assert.equal(bc({ ok: false }, { webAppUrl: 'u', token: 't' })[0].done, false);
+});
+
+test('fmtMoney and fmtAgo', () => {
+  assert.equal(u.g('fmtMoney')(0.123), '$0.12');
+  assert.equal(u.g('fmtMoney')(undefined), '$0.00');
+  const now = Date.now();
+  assert.equal(u.g('fmtAgo')(new Date(now - 20 * 1000).toISOString()), 'just now');
+  assert.equal(u.g('fmtAgo')(new Date(now - 5 * 60000).toISOString()), '5 min ago');
+  assert.equal(u.g('fmtAgo')(new Date(now - 2 * 3600000).toISOString()), '2 h ago');
+  assert.equal(u.g('fmtAgo')(new Date(now - 3 * 86400000).toISOString()), '3 d ago');
+  assert.equal(u.g('fmtAgo')(''), '—');
+  assert.equal(u.g('fmtAgo')('nonsense'), '—');
+});

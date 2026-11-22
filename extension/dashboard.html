@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Parserius</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div class="app">
+    <nav class="side">
+      <div class="brand">Parserius</div>
+      <ul id="navlist"></ul>
+      <div id="statusbar" class="statusbar"></div>
+    </nav>
+    <main>
+      <div id="banner" class="banner hidden"></div>
+      <div id="checklist" class="checklist hidden"></div>
+      <section id="content"></section>
+    </main>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="common.js"></script>
+  <script src="dash/util.js"></script>
+  <script src="dashboard.js"></script>
+  <script src="dash/connection.js"></script>
+</body>
+</html>

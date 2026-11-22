@@ -13,7 +13,7 @@ function onOpen(e, ctx) {
     .addItem('Retry jobs with errors', 'retryErrors')
     .addItem('Re-apply rules to existing rows', 'reapplyRules')
     .addSeparator()
-    .addItem('Show extension token & URL', 'showToken')
+    .addItem('Connect extension', 'showConnectCode')
     .addItem('Stop automatic schedule', 'removeTriggers')
     .addToUi();
 }
@@ -188,13 +188,39 @@ function runOnce(ctx) {
   if (pending.indexOf('ai') !== -1) processNewJobs(ctx);
 }
 
-function showToken(ctx) {
+// ───────────── connecting the extension ─────────────
+
+const WEB_APP_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/;
+
+/** One string with the web app URL and the token, pasted into the extension. */
+function makeConnectCode_(url, token) {
+  return 'PRS1.' + Utilities.base64EncodeWebSafe(JSON.stringify({ u: url, t: token }));
+}
+
+function showConnectCode(ctx) {
   ctx = resolveCtx_(ctx);
+  const ui = ctx.ui();
   const token = ensureToken_(ctx);
-  ctx.ui().alert(
-    'Extension token:\n' + token +
-    '\n\nWeb app URL: copy it from Extensions → Apps Script → Deploy → Manage deployments ' +
-    '(type Web app, Execute as Me, Who has access Anyone). It ends with /exec.\n' +
-    'Check it by opening it in an Incognito window: it should show {"ok":true,"service":"job-parser"}.' +
-    '\n\nPaste both into the Chrome extension settings.');
+  let url = String(ctx.props.getProperty('WEB_APP_URL') || '');
+  if (!WEB_APP_URL_RE.test(url)) {
+    try { url = String(ctx.script.getService().getUrl() || ''); } catch (e) { url = ''; }
+  }
+  if (!WEB_APP_URL_RE.test(url)) {
+    const r = ui.prompt('Web app URL',
+      'Paste the web app URL from Extensions → Apps Script → Deploy → Manage deployments. It ends with /exec.\n' +
+      '(Not deployed yet? Deploy → New deployment → Web app, Execute as: Me, Who has access: Anyone.)', ui.ButtonSet.OK_CANCEL);
+    if (r.getSelectedButton() !== ui.Button.OK) return;
+    url = r.getResponseText().trim();
+    if (!WEB_APP_URL_RE.test(url)) { ui.alert('That is not a web app URL. It looks like https://script.google.com/macros/s/…/exec'); return; }
+  }
+  ctx.props.setProperty('WEB_APP_URL', url);
+  const code = makeConnectCode_(url, token); // only base64url characters: safe inside HTML
+  const html = HtmlService.createHtmlOutput(
+    '<div style="font:14px system-ui,sans-serif">' +
+    '<p>Paste this into the extension: <b>Dashboard → Connection</b>.</p>' +
+    `<textarea id="c" readonly style="width:100%;height:90px;font:12px monospace">${code}</textarea>` +
+    '<p><button onclick="var t=document.getElementById(\'c\');t.select();document.execCommand(\'copy\');this.textContent=\'Copied\'">Copy</button></p>' +
+    '<p style="color:#5e6670">Keep it private: anyone with this code can add jobs to your sheet and read it.</p></div>'
+  ).setWidth(520).setHeight(260);
+  ui.showModalDialog(html, 'Connect the extension');
 }

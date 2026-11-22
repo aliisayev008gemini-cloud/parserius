@@ -77,3 +77,72 @@ Run this 15-minute spike once, in your own Google account, and fill in the resul
 - **Check 3 fails:** nothing to change. "Connect extension" already asks for the web app URL once
   when it can't read an `/exec` URL by itself.
 - **Check 5 fails:** pass `SpreadsheetApp` and `HtmlService` in `ctx` as well.
+
+## Publish the library
+
+1. Create an Apps Script project named **Parserius** at https://script.google.com.
+2. Create one script file per file in `apps-script/lib/` (`ai`, `api`, `boards`, `core`, `jobs`,
+   `menu`, `roles`, `rules`, `settings`) and paste each file's content. Keep the alphabetical order.
+3. In **Project Settings**, tick *Show "appsscript.json"* and make sure `"runtimeVersion": "V8"`.
+4. Click **Deploy → New deployment → Library**, add a description such as `v2`, then **Deploy**.
+5. Click **Share** and give friends **Viewer** access, or "Anyone with the link: Viewer". A library
+   can only be used by people who can view it. Viewers can't change it.
+6. Copy the **Script ID** from Project Settings. The template stub needs it.
+
+## Make the template sheet
+
+1. Create a new sheet named **Parserius (template)**.
+2. Open **Extensions → Apps Script**. Replace `Code.gs` with `apps-script/Stub.gs`.
+3. Show `appsscript.json` (Project Settings) and replace it with `apps-script/stub-appsscript.json`,
+   putting the library's Script ID in `libraryId`. Alternatively, add the library through
+   **Libraries +** with the identifier `Parserius`.
+4. Back in the sheet, reload and run **Job Parser → 1. Setup**.
+5. Share the template as "Anyone with the link: Viewer". Hand out its link with `/edit…` replaced
+   by `/copy`: opening that link offers **Make a copy**, which copies the stub too.
+
+Each friend's copy then needs one **Deploy → New deployment → Web app** (Execute as: Me, Who has
+access: Anyone). Copies don't carry deployments.
+
+## Release an update
+
+**Sheet code:**
+1. Change `apps-script/lib/*.gs`, run `npm test`, and bump `CODE_VERSION` in `lib/api.gs`.
+2. Paste the changed files into the library project and **Deploy → Manage deployments → Edit →
+   New version**.
+3. Bump `"sheet"` in `version.json` and write one line of `notes`, then push to `main`. Friends'
+   dashboards read this file and show "Update available".
+4. Friends update in **Extensions → Apps Script → Libraries → Parserius → Version → (new number)
+   → Save**. Their web app URL stays the same.
+
+**Extension:**
+1. Bump `"version"` in `extension/manifest.json` and `"extension"` in `version.json`.
+2. Upload a ZIP of the `extension/` folder to the Chrome Web Store (if listed), or attach it to a
+   GitHub release.
+
+`tests/stub.test.js` fails if `version.json` and the code disagree.
+
+## Chrome Web Store (unlisted)
+
+- It costs a one-time $5 for a developer account (https://chrome.google.com/webstore/devconsole).
+- Choose **Visibility: Unlisted**. Only people with the link can install it, and it updates
+  automatically.
+- Privacy-practices answers:
+  - The extension sends data only to the user's own Google Apps Script web app.
+  - It reads `version.json` from this repository.
+  - It does not use remote code.
+  - It does not sell or transfer data.
+- Review can reject an extension that automates LinkedIn. If that happens, ship ZIP releases
+  instead: friends use **chrome://extensions → Developer mode → Load unpacked**, and the dashboard
+  tells them when a new ZIP is out.
+
+## Pasted-code fallback (no library)
+
+If the library is unavailable (for example, the maintainer's account is gone), a friend can run the
+code directly:
+1. In their sheet's Apps Script, delete the stub.
+2. Remove the Parserius library under **Libraries**.
+3. Create one script file per `apps-script/lib/*.gs` file, in alphabetical order, and paste each one.
+4. Save, reload the sheet, and run **Setup**.
+
+The code detects that it isn't running as a library and uses the sheet's own storage. The web app
+deployment and token keep working.

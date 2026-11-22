@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job Parser (personal)",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Gently collects LinkedIn job postings into your own Google Sheet. Never applies.",
   "permissions": ["storage"],
   "host_permissions": [

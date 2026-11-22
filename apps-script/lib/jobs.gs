@@ -96,15 +96,12 @@ function processNewJobs(ctx) {
       let out;
       try {
         const r = classify_(job, s, key, ctx);
-        const blockers = [r.excluded_industry, r.required_other_language ? 'requires ' + r.required_other_language : '']
-          .filter(Boolean).join(', ');
-        // "unclear" = the posting states no level or years; better to see it than miss it
-        const isMatch = r.azerbaijan_eligible === 'yes' && r.role_match && (r.seniority === 'middle' || r.seniority === 'unclear') && !blockers;
-        const letter = isMatch ? writeLetter_(job, profile, s, key, ctx) : '';
-        if (isMatch) matches++;
+        const d = decideMatch_(r, s);
+        const letter = d.isMatch ? writeLetter_(job, profile, s, key, ctx) : '';
+        if (d.isMatch) matches++;
         checked++;
-        out = [isMatch ? ST.MATCH : ST.CHECKED, r.azerbaijan_eligible, r.seniority, r.role_match ? 'yes' : 'no',
-          blockers, safe_(r.positive_evidence), safe_(r.reason), safe_(letter)];
+        out = [d.isMatch ? ST.MATCH : ST.CHECKED, r.eligible, r.seniority, r.role_match ? 'yes' : 'no',
+          d.blockers, safe_(r.positive_evidence), safe_(r.reason), safe_(letter)];
       } catch (err) {
         errors++;
         out = [ST.ERROR, '', '', '', '', '', safe_(String(err.message || err).slice(0, 500)), ''];

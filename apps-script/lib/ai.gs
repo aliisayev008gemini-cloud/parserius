@@ -1,20 +1,40 @@
 // ───────────────────────────── AI: screening and cover letters ─────────────────────────────
 
-const CLASSIFY_SYSTEM = `You screen job postings for one candidate: a DevOps/MLOps engineer with 2.5+ years of experience, living in Azerbaijan, working in English and Russian.
+/** The screening instructions, built from the person's preferences. */
+function buildClassifyPrompt_(s) {
+  const roles = selectedRoles_(s);
+  const roleNames = roles.families.map(f => f.label).concat(roles.free);
+  const country = String(s.candidate_country || '').trim() || 'their country';
+  const tz = String(s.candidate_timezone || '').trim();
+  const years = String(s.candidate_years || '').trim();
+  const summary = String(s.candidate_summary || '').trim() || 'professional';
+  const langs = listSetting_(s.work_languages);
+  const langList = langs.length ? langs : ['English'];
+  const industries = listSetting_(s.excluded_industries).map(x => x.toLowerCase());
+  const regions = listSetting_(s.regions_include_me).filter(r => !/^(worldwide|anywhere|global)$/i.test(r));
+
+  const eligibleWays = ['- worldwide / anywhere / "work from anywhere", with no country restriction elsewhere in the text; or'];
+  if (regions.length) {
+    eligibleWays.push(`- ${regions.join(' or ')} explicitly, with no requirement for a work authorization or residency that someone living in ${country} would not have, and no other specific country required; or`);
+  }
+  eligibleWays.push(`- a list of allowed countries that includes ${country}; or`);
+  if (tz) eligibleWays.push(`- only a timezone requirement that ${tz} satisfies, with no country restriction.`);
+
+  return `You screen job postings for one candidate: a ${summary}${years ? ` with ${years}+ years of experience` : ''}, living in ${country}, working in ${langList.join(' and ')}.
 Return ONLY a JSON object with exactly these keys:
 {
   "role_match": boolean,
   "seniority": "junior" | "middle" | "senior" | "lead" | "unclear",
   "years_required": number or null,
-  "azerbaijan_eligible": "yes" | "no",
+  "eligible": "yes" | "no",
   "positive_evidence": string,
-  "excluded_industry": "" | "gambling" | "defense",
+  "excluded_industry": ${['""'].concat(industries.map(i => JSON.stringify(i))).join(' | ')},
   "required_other_language": string,
   "reason": string
 }
 
 RULES
-role_match: true only if the job is mainly DevOps, Platform Engineering, SRE, or MLOps / ML infrastructure. False for software development, data science, data engineering, IT support, QA, security analyst, or sales roles.
+role_match: true only if the job is mainly one of: ${roleNames.join(', ') || '(no roles given)'}.
 
 seniority:
 - "middle": mid-level; or asks for about 2–5 years; or the title has no level and the requirements fit 2–5 years; "Engineer II" counts as middle.
@@ -22,40 +42,51 @@ seniority:
 - "lead": lead, head, manager, director.
 - "junior": junior, entry level, intern, graduate, 0–1 years.
 
-azerbaijan_eligible — STRICT, default "no". Answer "yes" ONLY if the posting (or the location field) explicitly makes someone living in Azerbaijan eligible:
-- worldwide / anywhere / "work from anywhere", with no country restriction elsewhere in the text; or
-- EMEA explicitly, with no requirement for EU/UK work authorization, EU residency, or a specific country; or
-- a list of allowed countries that includes Azerbaijan; or
-- only a timezone requirement that UTC+4 satisfies, with no country restriction.
-A job located in a specific country (e.g. Cyprus, Serbia) is "yes" only if the text clearly allows working fully remotely from anywhere or from any country (or similar wording), with no residency, work-permit, hybrid or office requirement.
-Answer "no" for everything else, including: jobs based in Europe/EU or a specific country that do not say who can apply; "remote" with no location information; EU/UK right to work; hybrid or office; US/Americas/APAC only.
+eligible — STRICT, default "no". Answer "yes" ONLY if the posting (or the location field) explicitly makes someone living in ${country} eligible:
+${eligibleWays.join('\n')}
+A job located in a specific place (e.g. a specific city or country) other than ${country} is "yes" only if the text clearly allows working fully remotely from anywhere or from any country (or similar wording), with no residency, work-permit, hybrid or office requirement. A fully remote job based in ${country} is "yes".
+Answer "no" for everything else, including: jobs based in a region or a specific country that do not say who can apply; "remote" with no location information; a right-to-work requirement someone living in ${country} may not have; hybrid or office; regions that do not include ${country}.
 
 positive_evidence: if "yes", the exact quote from the posting or location field that proves it. If "no", an empty string.
-excluded_industry: "gambling" for gambling/betting/casino/iGaming/sportsbook companies, "defense" for defense/military/weapons companies, otherwise "".
-required_other_language: a language other than English or Russian that is REQUIRED (not "nice to have"), else "".
+excluded_industry: ${industries.length ? `the matching value if the company works in one of these industries: ${industries.join(', ')} (e.g. betting or casino counts as gambling), otherwise "".` : 'always "".'}
+required_other_language: a language other than ${langList.join(' or ')} that is REQUIRED (not "nice to have"), else "".
 reason: one short sentence explaining the verdict.`;
+}
 
 function classify_(job, s, key, ctx) {
   const user = `Source: ${job.source}\nTitle: ${job.title}\nCompany: ${job.company}\nLocation field: ${job.location || '(none)'}\n\nDescription:\n${String(job.description || '(no description)').slice(0, 12000)}`;
-  const text = callLLM_(ctx, key, s.filter_model, CLASSIFY_SYSTEM, user, { json: true, maxTokens: 2000, temperature: 0 });
+  const text = callLLM_(ctx, key, s.filter_model, buildClassifyPrompt_(s), user, { json: true, maxTokens: 2000, temperature: 0 });
   const r = parseJson_(text);
+  const rawEligible = r.eligible != null ? r.eligible : r.azerbaijan_eligible; // older prompt used azerbaijan_eligible
   const out = {
     role_match: r.role_match === true || r.role_match === 'true',
     seniority: String(r.seniority || 'unclear').toLowerCase().trim(),
-    azerbaijan_eligible: String(r.azerbaijan_eligible || 'no').toLowerCase().trim() === 'yes' ? 'yes' : 'no',
+    eligible: String(rawEligible || 'no').toLowerCase().trim() === 'yes' ? 'yes' : 'no',
     positive_evidence: String(r.positive_evidence || '').trim(),
     excluded_industry: String(r.excluded_industry || '').trim(),
     required_other_language: String(r.required_other_language || '').trim(),
     reason: String(r.reason || '').trim(),
   };
   // No quote = no proof = not eligible.
-  if (out.azerbaijan_eligible === 'yes' && !out.positive_evidence) {
-    out.azerbaijan_eligible = 'no';
+  if (out.eligible === 'yes' && !out.positive_evidence) {
+    out.eligible = 'no';
     out.reason = 'No explicit eligibility quote. ' + out.reason;
   }
-  if (/^(none|no|n\/a|english|russian)$/i.test(out.required_other_language)) out.required_other_language = '';
-  if (/^(none|no|n\/a)$/i.test(out.excluded_industry)) out.excluded_industry = '';
+  const langs = listSetting_(s.work_languages).map(x => x.toLowerCase());
+  const lang = out.required_other_language.toLowerCase();
+  if (/^(none|no|n\/a)$/.test(lang) || langs.indexOf(lang) !== -1) out.required_other_language = '';
+  const industries = listSetting_(s.excluded_industries).map(x => x.toLowerCase());
+  if (industries.indexOf(out.excluded_industry.toLowerCase()) === -1) out.excluded_industry = '';
   return out;
+}
+
+/** MATCH = eligible, the right role, an allowed level, and nothing blocking. */
+function decideMatch_(v, s) {
+  const allowed = listSetting_(s.allowed_levels).map(x => x.toLowerCase());
+  const blockers = [v.excluded_industry, v.required_other_language ? 'requires ' + v.required_other_language : '']
+    .filter(Boolean).join(', ');
+  const isMatch = v.eligible === 'yes' && !!v.role_match && allowed.indexOf(String(v.seniority).toLowerCase()) !== -1 && !blockers;
+  return { isMatch, blockers };
 }
 
 function writeLetter_(job, profile, s, key, ctx) {

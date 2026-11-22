@@ -47,20 +47,38 @@ function generateRules_(s) {
   };
 }
 
+/**
+ * The rules actually used: a filled-in override wins when it is a valid regex,
+ * otherwise the rule generated from the preferences. Invalid overrides are logged (when ctx is given).
+ */
+function effectiveRules_(s, ctx) {
+  const gen = generateRules_(s);
+  const out = {};
+  RULE_KEYS.forEach(k => {
+    const v = String(s[k] == null ? '' : s[k]).trim();
+    if (!v) { out[k] = gen[k]; return; }
+    try { new RegExp(v, 'i'); out[k] = v; } catch (e) {
+      out[k] = gen[k];
+      if (ctx) log_(ctx, 'rules', `Invalid override for ${k}, using generated rule`);
+    }
+  });
+  return out;
+}
+
 /** Returns a skip reason, or '' if the job should go to the AI. */
-function prefilter_(j, s) {
+function prefilter_(j, rules, s) {
   const title = String(j.title || '');
   const loc = String(j.location || '');
   const age = ageDays_(j.posted);
   const maxAge = Number(s.max_age_days) || 7;
   if (age !== null && age > maxAge) return `Posted ${Math.floor(age)} days ago (limit ${maxAge})`;
-  if (!re_(s.title_include).test(title)) return 'Title is not a DevOps/Platform/SRE/MLOps role';
-  if (re_(s.title_exclude).test(title)) return 'Title level/type excluded (middle only)';
-  if (loc && re_(s.workplace_deny).test(loc)) return 'Not remote: ' + loc;
-  if (re_(s.location_allow).test(loc)) return '';
-  if (loc && re_(s.location_priority).test(loc)) return '';
-  if (loc && re_(s.location_deny).test(loc)) return 'Location excludes Azerbaijan: ' + loc;
-  if (!loc || re_(s.location_maybe).test(loc)) return '';
-  if (re_(s.description_allow).test(String(j.description || ''))) return '';
-  return 'Location is a specific place and the description has no worldwide/EMEA/Azerbaijan mention: ' + loc;
+  if (!re_(rules.title_include).test(title)) return 'Title is not one of your roles';
+  if (re_(rules.title_exclude).test(title)) return 'Title level/type excluded';
+  if (loc && re_(rules.workplace_deny).test(loc)) return 'Not remote: ' + loc;
+  if (re_(rules.location_allow).test(loc)) return '';
+  if (loc && re_(rules.location_priority).test(loc)) return '';
+  if (loc && re_(rules.location_deny).test(loc)) return `Location excludes ${String(s.candidate_country || '').trim() || 'you'}: ${loc}`;
+  if (!loc || re_(rules.location_maybe).test(loc)) return '';
+  if (re_(rules.description_allow).test(String(j.description || ''))) return '';
+  return "Location is a specific place and the description doesn't say you can apply: " + loc;
 }

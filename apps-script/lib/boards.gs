@@ -3,6 +3,7 @@
 function fetchBoards(ctx) {
   ctx = resolveCtx_(ctx);
   const s = getSettings_(ctx);
+  if (!preferencesComplete_(s)) { log_(ctx, 'fetchBoards', PREFS_MISSING_MSG); return; }
   const enabled = String(s.sources_enabled || '').toLowerCase();
   const sources = [
     ['Remotive', fetchRemotive_], ['RemoteOK', fetchRemoteOK_],

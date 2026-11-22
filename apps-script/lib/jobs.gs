@@ -20,6 +20,7 @@ function addJobs_(ctx, list) {
   try {
     const sh = sheet_(ctx, TABS.JOBS);
     const s = getSettings_(ctx);
+    const rules = effectiveRules_(s, ctx);
     const existing = new Set(idColumn_(sh));
     const rows = [];
     let dupes = 0, skipped = 0;
@@ -27,7 +28,7 @@ function addJobs_(ctx, list) {
       if (!j || !j.id || !j.title) return;
       if (existing.has(j.id)) { dupes++; return; }
       existing.add(j.id);
-      const pre = prefilter_(j, s);
+      const pre = prefilter_(j, rules, s);
       if (pre) skipped++;
       rows.push(toRow_(j, pre, s));
     });
@@ -61,12 +62,14 @@ function processNewJobs(ctx) {
   const props = ctx.props;
   const key = props.getProperty('OPENROUTER_KEY');
   if (!key) { log_(ctx, 'processNewJobs', 'No OpenRouter key set (menu → 2).'); return; }
+  if (!preferencesComplete_(getSettings_(ctx))) { log_(ctx, 'processNewJobs', PREFS_MISSING_MSG); return; }
   if (Date.now() < Number(props.getProperty('BUSY_UNTIL') || 0)) return; // another run is active
   props.setProperty('BUSY_UNTIL', String(Date.now() + 6 * 60 * 1000));
   const started = Date.now();
   let checked = 0, matches = 0, errors = 0;
   try {
     const s = getSettings_(ctx);
+    const rules = effectiveRules_(s, ctx);
     const profile = getProfile_(ctx);
     const sh = sheet_(ctx, TABS.JOBS);
     const last = sh.getLastRow();
@@ -85,7 +88,7 @@ function processNewJobs(ctx) {
         location: v[C['Location'] - 1], description: v[C['Description'] - 1], posted: v[C['Posted'] - 1],
       };
       // re-apply the free rules first, so rule changes in Settings also cover waiting jobs
-      const pre = prefilter_(job, s);
+      const pre = prefilter_(job, rules, s);
       if (pre) {
         sh.getRange(row, C['AI status'], 1, 8).setValues([[ST.SKIPPED, '', '', '', '', '', safe_(pre), '']]);
         continue;
@@ -138,6 +141,7 @@ function reapplyRules(ctx) {
   const last = sh.getLastRow();
   if (last < 2) return;
   const s = getSettings_(ctx);
+  const rules = effectiveRules_(s, ctx);
   const data = sh.getRange(2, 1, last - 1, COLS.length).getValues();
   const statusCol = [], reasonCol = [];
   let changed = 0;
@@ -148,7 +152,7 @@ function reapplyRules(ctx) {
       const pre = prefilter_({
         title: v[C['Title'] - 1], location: v[C['Location'] - 1],
         description: v[C['Description'] - 1], posted: v[C['Posted'] - 1],
-      }, s);
+      }, rules, s);
       if (pre) { st = ST.SKIPPED; reason = pre; changed++; }
     }
     statusCol.push([st]);

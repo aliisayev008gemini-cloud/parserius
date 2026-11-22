@@ -199,9 +199,10 @@ All these settings are also rows in the sheet's **Settings** tab.
 
   Your web app URL stays the same.
 - **Sheet (pasted code):**
-  1. Paste the new `apps-script/lib/*.gs` files over the old ones.
-  2. Run **Job Parser → 1. Setup**.
-  3. Click **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
+  1. Open **Extensions → Apps Script**. If you're coming from the first version, **delete `Code.gs`** (⋮ next to it → Delete). Its code now lives in the separate files, and keeping both breaks everything.
+  2. Paste the new `apps-script/lib/*.gs` files, one script file each: create any that are missing, and replace the content of those you already have.
+  3. Save, then run **Job Parser → 1. Setup** in the sheet.
+  4. Click **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Without this, the web app keeps running the old code. The URL stays the same.
 - **Extension:**
   - Chrome Web Store installs update by themselves.
   - For a ZIP install, replace the folder and click **↻** on `chrome://extensions`.

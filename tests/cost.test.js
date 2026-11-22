@@ -113,3 +113,16 @@ test('Cost tab is trimmed to the newest 5000 rows past 6000', () => {
   assert.equal(sh.getLastRow(), 5001);
   assert.equal(lib.values('Cost').at(-1)[6], 0.001);
 });
+
+test('price cache stays under the 9 KB property limit with a full model list', () => {
+  const data = Array.from({ length: 400 }, (_, i) => ({ id: 'vendor/model-number-' + i, pricing: { prompt: '0.000001', completion: '0.000002' } }));
+  data.push({ id: 'm', pricing: { prompt: '0.0000003', completion: '0.0000025' } });
+  const lib = loadLib({ routes: { [OR]: answer('OK', { prompt_tokens: 1000, completion_tokens: 100 }), [MODELS]: { body: { data } } } });
+  lib.call('setup');
+  const a = lib.g('callLLM_')(lib.ctx, 'k', 'm', 's', 'u', {});
+  const b = lib.g('callLLM_')(lib.ctx, 'k', 'm', 's', 'u', {});
+  assert.ok(Math.abs(a.cost - 0.00055) < 1e-9);
+  assert.ok(Math.abs(b.cost - 0.00055) < 1e-9);
+  assert.equal(lib.fetches.filter(f => f.url === MODELS).length, 1);
+  assert.ok(!lib.values('Log').some(r => /Could not load model prices/.test(r[2])));
+});

@@ -190,7 +190,8 @@ function runOnce(ctx) {
 
 // ───────────── connecting the extension ─────────────
 
-const WEB_APP_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/;
+// …/macros/s/<id>/exec, or for Google Workspace accounts …/a/macros/<domain>/s/<id>/exec
+const WEB_APP_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+|macros)\/s\/[^/]+\/exec$/;
 
 /** One string with the web app URL and the token, pasted into the extension. */
 function makeConnectCode_(url, token) {
@@ -201,10 +202,10 @@ function showConnectCode(ctx) {
   ctx = resolveCtx_(ctx);
   const ui = ctx.ui();
   const token = ensureToken_(ctx);
-  let url = String(ctx.props.getProperty('WEB_APP_URL') || '');
-  if (!WEB_APP_URL_RE.test(url)) {
-    try { url = String(ctx.script.getService().getUrl() || ''); } catch (e) { url = ''; }
-  }
+  // the current deployment's URL wins; the remembered one is only a fallback (it goes stale after a new deployment)
+  let url = '';
+  try { url = String(ctx.script.getService().getUrl() || ''); } catch (e) { url = ''; }
+  if (!WEB_APP_URL_RE.test(url)) url = String(ctx.props.getProperty('WEB_APP_URL') || '');
   if (!WEB_APP_URL_RE.test(url)) {
     const r = ui.prompt('Web app URL',
       'Paste the web app URL from Extensions → Apps Script → Deploy → Manage deployments. It ends with /exec.\n' +

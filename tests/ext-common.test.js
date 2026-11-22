@@ -76,14 +76,22 @@ test('compareVersions', () => {
   assert.match(ext.g('VERSION_URL'), /^https:\/\/raw\.githubusercontent\.com\/.+\/version\.json$/);
 });
 
-test('existing install keeps legacy searches and saves them; new install has none', async () => {
-  const old = loadExt(COMMON, { settings: { webAppUrl: URL, token: 't' } });
-  const s = await old.g('getSettings')();
-  assert.deepEqual(s.searches.map(x => x.label), ['Cyprus', 'Serbia', 'EMEA', 'Europe']);
-  assert.equal(old.storage.settings.searches.length, 4);
-  assert.equal(old.storage.settings.token, 't');
-  const fresh = loadExt(COMMON, {});
+test('saved searches are kept; a just-connected install has none and stays empty', async () => {
+  const saved = [{ label: 'Mine', url: 'https://www.linkedin.com/jobs/search-results/?keywords=x' }];
+  const old = loadExt(COMMON, { settings: { webAppUrl: URL, token: 't', searches: saved } });
+  assert.deepEqual((await old.g('getSettings')()).searches, saved);
+  const fresh = loadExt(COMMON, { settings: { webAppUrl: URL, token: 't' } });
   assert.deepEqual((await fresh.g('getSettings')()).searches, []);
+  assert.equal(fresh.storage.settings.searches, undefined);
+  const cleared = loadExt(COMMON, { settings: { webAppUrl: URL, token: 't', searches: [] } });
+  assert.deepEqual((await cleared.g('getSettings')()).searches, []);
+});
+
+test('Google Workspace web app URLs are accepted', () => {
+  const ext = loadExt(COMMON);
+  const ws = 'https://script.google.com/a/macros/example.org/s/AbC123/exec';
+  assert.deepEqual(ext.g('parseConnectCode')(lib.g('makeConnectCode_')(ws, 'tok')), { webAppUrl: ws, token: 'tok' });
+  assert.equal(ext.g('WEB_APP_URL_RE').test('https://script.google.com/a/macros/example.org/s/AbC123/dev'), false);
 });
 
 test('defaultSearches builds worldwide URLs, one per family', () => {

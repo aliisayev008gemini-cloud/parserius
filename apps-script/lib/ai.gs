@@ -162,21 +162,21 @@ function estimateCost_(ctx, model, usage) {
   const day = today_(ctx);
   let cache = null;
   try { cache = JSON.parse(ctx.props.getProperty('MODEL_PRICES') || 'null'); } catch (e) { cache = null; }
-  if (!cache || cache.date !== day) {
+  if (!cache || cache.date !== day) cache = { date: day, prices: {} };
+  // Only the models actually used are cached: a property value holds at most 9 KB, the full list is far bigger.
+  if (!Object.prototype.hasOwnProperty.call(cache.prices, model)) {
     try {
-      const prices = {};
-      (getJson_('https://openrouter.ai/api/v1/models').data || []).forEach(m => {
-        if (m && m.id && m.pricing) prices[m.id] = { prompt: Number(m.pricing.prompt) || 0, completion: Number(m.pricing.completion) || 0 };
-      });
-      cache = { date: day, prices };
+      const m = (getJson_('https://openrouter.ai/api/v1/models').data || []).find(x => x && x.id === model && x.pricing);
+      cache.prices[model] = m ? { prompt: Number(m.pricing.prompt) || 0, completion: Number(m.pricing.completion) || 0 } : null;
       ctx.props.setProperty('MODEL_PRICES', JSON.stringify(cache));
     } catch (e) {
       log_(ctx, 'cost', 'Could not load model prices: ' + String(e.message || e).slice(0, 200));
       return 0;
     }
+    if (!cache.prices[model]) log_(ctx, 'cost', `No price for ${model}`);
   }
   const p = cache.prices[model];
-  if (!p) { log_(ctx, 'cost', `No price for ${model}`); return 0; }
+  if (!p) return 0;
   return (Number(usage && usage.prompt_tokens) || 0) * p.prompt + (Number(usage && usage.completion_tokens) || 0) * p.completion;
 }
 

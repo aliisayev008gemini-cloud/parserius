@@ -87,9 +87,16 @@ function migrate_(ctx) {
     const rows = set.getRange(2, 1, set.getLastRow() - 1, 2).getValues();
     const stored = {};
     rows.forEach(([k, v]) => { if (k) stored[String(k).trim()] = String(v == null ? '' : v).trim(); });
-    if (jobs && jobs.getLastRow() >= 2 && !stored.candidate_country) {
-      saveSettings_(ctx, AUTHOR_PREFS);
-      res.filledPrefs = true;
+    // Only once, on the first run of this version: a sheet from the first version (it had jobs and stored
+    // its rules as regex values) gets the preferences that reproduce what it did. Never again after that,
+    // so a person's own preferences are never overwritten.
+    if (!ctx.props.getProperty('PREFS_SCHEMA')) {
+      const firstVersionSheet = LEGACY_CLEARABLE.some(k => stored[k]);
+      if (firstVersionSheet && jobs && jobs.getLastRow() >= 2 && !stored.candidate_country) {
+        saveSettings_(ctx, AUTHOR_PREFS);
+        res.filledPrefs = true;
+      }
+      ctx.props.setProperty('PREFS_SCHEMA', '2');
     }
     const clear = {};
     LEGACY_CLEARABLE.forEach(k => {

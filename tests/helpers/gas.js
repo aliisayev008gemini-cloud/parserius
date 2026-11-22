@@ -102,6 +102,7 @@ class FakeSpreadsheet {
   setActiveSheet(sh) { return sh; }
   getSpreadsheetTimeZone() { return 'UTC'; }
   getName() { return 'Test sheet'; }
+  getId() { return 'test-sheet-id'; }
 }
 
 // ───────── services ─────────
@@ -109,7 +110,12 @@ class FakeSpreadsheet {
 class FakeProps {
   constructor(init) { this.data = Object.assign({}, init); }
   getProperty(k) { return Object.prototype.hasOwnProperty.call(this.data, k) ? this.data[k] : null; }
-  setProperty(k, v) { this.data[k] = String(v); return this; }
+  setProperty(k, v) {
+    // Apps Script limits each property value to 9 KB
+    if (Buffer.byteLength(String(v), 'utf8') > 9 * 1024) throw new Error('Argument too large: value');
+    this.data[k] = String(v);
+    return this;
+  }
   deleteProperty(k) { delete this.data[k]; return this; }
   getProperties() { return Object.assign({}, this.data); }
 }

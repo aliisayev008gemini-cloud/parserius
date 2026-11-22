@@ -73,3 +73,47 @@ test('showConnectCode asks for the URL when it cannot read it, and validates it'
   lib.call('showConnectCode'); // remembered: no prompt needed
   assert.equal(lib.ui.dialogs.length, 2);
 });
+
+test('showConnectCode accepts Google Workspace URLs', () => {
+  const ws = 'https://script.google.com/a/macros/example.org/s/AbC123/exec';
+  const lib = loadLib({ props: { EXT_TOKEN: 'tok123' }, serviceUrl: ws });
+  lib.call('setup');
+  lib.call('showConnectCode');
+  assert.equal(lib.ui.dialogs.length, 1);
+  assert.equal(lib.props.getProperty('WEB_APP_URL'), ws);
+});
+
+test('showConnectCode prefers the current deployment over a remembered URL', () => {
+  const NEW = 'https://script.google.com/macros/s/NewDeploy/exec';
+  const lib = loadLib({ props: { EXT_TOKEN: 'tok123', WEB_APP_URL: URL }, serviceUrl: NEW });
+  lib.call('setup');
+  lib.call('showConnectCode');
+  assert.equal(lib.props.getProperty('WEB_APP_URL'), NEW);
+});
+
+test('a copied sheet drops the secrets it inherited from the original', () => {
+  const lib = loadLib({ props: { EXT_TOKEN: 'tmpl', SHEET_ID: 'template-id', OPENROUTER_KEY: 'sk-or-maint', WEB_APP_URL: URL, LAST_AI: 'x' } });
+  lib.call('setup');
+  assert.notEqual(lib.props.getProperty('EXT_TOKEN'), 'tmpl');
+  assert.ok(lib.props.getProperty('EXT_TOKEN'));
+  assert.equal(lib.props.getProperty('OPENROUTER_KEY'), null);
+  assert.equal(lib.props.getProperty('WEB_APP_URL'), null);
+  assert.equal(lib.props.getProperty('LAST_AI'), null);
+  assert.equal(lib.props.getProperty('SHEET_ID'), 'test-sheet-id');
+  const r = JSON.parse(lib.call('doPost', { postData: { contents: JSON.stringify({ action: 'info', token: 'tmpl' }) } }, lib.ctx).getContent());
+  assert.equal(r.error, 'bad token');
+});
+
+test('a copied sheet is detected on its first web request too', () => {
+  const lib = loadLib({ props: { EXT_TOKEN: 'tmpl', SHEET_ID: 'template-id' } });
+  const r = JSON.parse(lib.call('doPost', { postData: { contents: JSON.stringify({ action: 'info', token: 'tmpl' }) } }, lib.ctx).getContent());
+  assert.equal(r.error, 'bad token');
+});
+
+test('an existing install (no SHEET_ID yet) keeps its token and key', () => {
+  const lib = loadLib({ props: { EXT_TOKEN: 'mine', OPENROUTER_KEY: 'sk-or-mine' } });
+  lib.call('setup');
+  assert.equal(lib.props.getProperty('EXT_TOKEN'), 'mine');
+  assert.equal(lib.props.getProperty('OPENROUTER_KEY'), 'sk-or-mine');
+  assert.equal(lib.props.getProperty('SHEET_ID'), 'test-sheet-id');
+});

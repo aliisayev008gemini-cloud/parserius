@@ -77,3 +77,18 @@ test('Cost tab created with header', () => {
   lib.call('setup');
   assert.deepEqual(lib.values('Cost')[0], COST_HEADER);
 });
+
+test('Setup on a new-version sheet with jobs never writes the original user preferences', () => {
+  const lib = loadLib();
+  lib.call('setup'); // fresh sheet: new version from the start
+  lib.g('saveSettings_')(lib.ctx, { target_roles: 'backend', regions_include_me: 'Europe' });
+  const cols = lib.g('COLS');
+  const row = cols.map(() => '');
+  row[0] = 'li:1'; row[4] = 'Backend Engineer';
+  lib.ss.getSheetByName('Jobs').appendRow(row);
+  lib.call('setup'); // "repair tabs" later, country still blank
+  const s = lib.g('getSettings_')(lib.ctx);
+  assert.equal(s.candidate_country, '');
+  assert.equal(s.target_roles, 'backend');
+  assert.equal(s.regions_include_me, 'Europe');
+});

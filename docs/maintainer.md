@@ -58,6 +58,10 @@ Run this 15-minute spike once, in your own Google account, and fill in the resul
      (expected: `true`).
    - **Check 5:** open sheet A, then run `t7` from the menu or the editor. Expected: `true` and
      no error.
+   - **Check 6:** in sheet A run `t1`, then **File → Make a copy** of sheet A, open the copy's Apps
+     Script and run `t2`. Note whether the copy still sees `from-Spike A`, i.e. whether script
+     properties are copied along with the sheet. Parserius handles either case: each sheet stores its own
+     ID, and a copy drops the inherited token, key and web app URL on its first run.
 
 ### Results
 
@@ -68,6 +72,7 @@ Run this 15-minute spike once, in your own Google account, and fill in the resul
 | 3 `getService().getUrl()` returns `/exec` | pending | |
 | 4 Lock via ctx is per sheet | pending | |
 | 5 SpreadsheetApp builders, HtmlService, getUi work in library | pending | |
+| 6 Script properties are copied with "Make a copy" | pending | |
 
 ### What the code does when a check fails
 
@@ -96,7 +101,9 @@ Run this 15-minute spike once, in your own Google account, and fill in the resul
 3. Show `appsscript.json` (Project Settings) and replace it with `apps-script/stub-appsscript.json`,
    putting the library's Script ID in `libraryId`. Alternatively, add the library through
    **Libraries +** with the identifier `Parserius`.
-4. Back in the sheet, reload and run **Job Parser → 1. Setup**.
+4. Back in the sheet, reload and run **Job Parser → 1. Setup** (this creates the tabs). **Don't** set an
+   OpenRouter key, run **Connect extension** or deploy a web app on the template: it's a blank starting
+   point. (If you did, copies drop that token, key and URL on their first run anyway.)
 5. Share the template as "Anyone with the link: Viewer". Hand out its link with `/edit…` replaced
    by `/copy`: opening that link offers **Make a copy**, which copies the stub too.
 

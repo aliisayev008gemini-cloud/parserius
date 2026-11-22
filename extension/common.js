@@ -90,7 +90,8 @@ async function getRules(sendSheet) {
 const EXPECTED_SHEET_VERSION = 2;
 // Where the latest versions are announced (the maintainer changes this if the repository moves).
 const VERSION_URL = 'https://raw.githubusercontent.com/aliisayev008gemini-cloud/parserius/main/version.json';
-const WEB_APP_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/;
+// …/macros/s/<id>/exec, or for Google Workspace accounts …/a/macros/<domain>/s/<id>/exec
+const WEB_APP_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+|macros)\/s\/[^/]+\/exec$/;
 
 /** "PRS1.<base64url JSON {u, t}>" from the sheet's "Connect extension" → { webAppUrl, token }. */
 function parseConnectCode(code) {
@@ -126,15 +127,6 @@ function defaultSearches(families) {
     url: `https://www.linkedin.com/jobs/search-results/?keywords=${encodeURIComponent(f.linkedin)}&geoId=92000000&f_TPR=r604800`,
   }));
 }
-
-// The searches the extension shipped with; kept for installs that never changed them.
-const KW = 'devops%20OR%20%22platform%20engineer%22%20OR%20SRE%20OR%20mlops';
-const LEGACY_SEARCHES = [
-  { label: 'Cyprus', url: `https://www.linkedin.com/jobs/search-results/?keywords=${KW}&geoId=106774002&f_TPR=r604800` },
-  { label: 'Serbia', url: `https://www.linkedin.com/jobs/search-results/?keywords=${KW}&geoId=101855366&f_TPR=r604800` },
-  { label: 'EMEA', url: `https://www.linkedin.com/jobs/search-results/?keywords=${KW}&geoId=91000007&f_TPR=r604800` },
-  { label: 'Europe', url: `https://www.linkedin.com/jobs/search-results/?keywords=${KW}&geoId=100506914&f_TPR=r604800` },
-];
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = (a, b) => Math.round(rand(a, b));
@@ -172,12 +164,8 @@ function applyLimits(saved) {
 async function getSettings() {
   const { settings } = await chrome.storage.local.get('settings');
   applyLimits(settings && settings.limits);
-  let searches = (settings && settings.searches && settings.searches.length) ? settings.searches : [];
-  if (!searches.length && settings && settings.webAppUrl) {
-    // an install from before searches were per person: keep the searches it was using
-    searches = LEGACY_SEARCHES;
-    await chrome.storage.local.set({ settings: Object.assign({}, settings, { searches }) });
-  }
+  // Earlier versions always saved their searches, so existing installs keep theirs; new people start with none.
+  const searches = (settings && Array.isArray(settings.searches)) ? settings.searches : [];
   return {
     limits: (settings && settings.limits) || {},
     webAppUrl: (settings && settings.webAppUrl) || '',

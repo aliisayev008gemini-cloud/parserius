@@ -9,6 +9,8 @@ const Dash = { info: null, ext: {}, compat: null, latest: null, current: '' };
 
 /** Sends one action to your sheet through the background page. Always resolves to { ok, ... }. */
 async function api(action, params) {
+  // Old sheet code answers unknown actions like an "add" ({ok:true}); never let that look like success.
+  if (action !== 'info' && Dash.compat && !Dash.compat.ok) return { ok: false, error: Dash.compat.message };
   try {
     const r = await chrome.runtime.sendMessage({ type: 'sheet', body: Object.assign({ action }, params || {}) });
     return r || { ok: false, error: 'No answer from the extension background.' };

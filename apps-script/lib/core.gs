@@ -44,7 +44,29 @@ function defaultCtx_() {
 
 /** Triggers pass an event object as the first argument; anything that isn't our ctx is ignored. */
 function resolveCtx_(x) {
-  return x && x.__parserius === true ? x : defaultCtx_();
+  const ctx = x && x.__parserius === true ? x : defaultCtx_();
+  claimSheet_(ctx);
+  return ctx;
+}
+
+/** Private state that belongs to one sheet; a copy of the sheet must not keep it. */
+const SHEET_PRIVATE_PROPS = ['EXT_TOKEN', 'WEB_APP_URL', 'OPENROUTER_KEY', 'MODEL_PRICES', 'SOURCE_HEALTH', 'LAST_FETCH',
+  'LAST_AI', 'RUN_ONCE', 'BUDGET_LOGGED', 'BUSY_UNTIL'];
+
+/**
+ * "Make a copy" of a sheet copies its script properties too. If these properties were made for another
+ * sheet (e.g. the template), drop its token, key and web app URL so this copy starts clean.
+ */
+function claimSheet_(ctx) {
+  if (!ctx.ss || typeof ctx.ss.getId !== 'function' || !ctx.props) return;
+  const id = String(ctx.ss.getId());
+  const owner = ctx.props.getProperty('SHEET_ID');
+  if (owner === id) return;
+  if (owner) {
+    SHEET_PRIVATE_PROPS.forEach(k => ctx.props.deleteProperty(k));
+    log_(ctx, 'setup', 'This sheet is a copy: the token, OpenRouter key and web app URL of the original were removed.');
+  }
+  ctx.props.setProperty('SHEET_ID', id);
 }
 
 // ───────────────────────────── helpers ─────────────────────────────

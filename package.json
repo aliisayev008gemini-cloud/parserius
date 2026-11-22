@@ -1,0 +1,8 @@
+{
+  "name": "parserius",
+  "private": true,
+  "description": "Dev-only: runs the tests. The project itself has no build step and no dependencies.",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}

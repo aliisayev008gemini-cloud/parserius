@@ -1,0 +1,161 @@
+// ───────────────────────────── jobs: adding and AI processing ─────────────────────────────
+
+function normalizeExternal_(j) {
+  j = j || {};
+  const source = String(j.source || 'linkedin').toLowerCase();
+  const rawId = String(j.id || '').trim();
+  const prefix = source === 'linkedin' ? 'li' : source;
+  return {
+    id: rawId ? (rawId.indexOf(':') > 0 ? rawId : prefix + ':' + rawId) : '',
+    source: source === 'linkedin' ? 'LinkedIn' : source,
+    title: j.title, company: j.company, location: j.location,
+    url: j.url || (source === 'linkedin' && rawId ? 'https://www.linkedin.com/jobs/view/' + rawId.replace(/^li:/, '') + '/' : ''),
+    applyType: j.applyType, posted: j.posted, description: j.description,
+  };
+}
+
+function addJobs_(ctx, list) {
+  const lock = ctx.lock();
+  lock.waitLock(30000);
+  try {
+    const sh = sheet_(ctx, TABS.JOBS);
+    const s = getSettings_(ctx);
+    const existing = new Set(idColumn_(sh));
+    const rows = [];
+    let dupes = 0, skipped = 0;
+    list.forEach(j => {
+      if (!j || !j.id || !j.title) return;
+      if (existing.has(j.id)) { dupes++; return; }
+      existing.add(j.id);
+      const pre = prefilter_(j, s);
+      if (pre) skipped++;
+      rows.push(toRow_(j, pre, s));
+    });
+    if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, COLS.length).setValues(rows);
+    return { added: rows.length, dupes, skipped };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function toRow_(j, skipReason, s) {
+  const row = new Array(COLS.length).fill('');
+  row[C['ID'] - 1] = j.id;
+  row[C['Source'] - 1] = j.source || '';
+  row[C['Added'] - 1] = new Date();
+  row[C['Posted'] - 1] = safe_(j.posted || '');
+  row[C['Title'] - 1] = safe_(j.title);
+  row[C['Company'] - 1] = safe_(j.company || '');
+  row[C['Location'] - 1] = safe_(j.location || '');
+  row[C['Job URL'] - 1] = safe_(j.url || '');
+  row[C['Apply type'] - 1] = safe_(j.applyType || '');
+  row[C['AI status'] - 1] = skipReason ? ST.SKIPPED : ST.NEW;
+  row[C['Reason'] - 1] = skipReason ? safe_(skipReason) : '';
+  // descriptions of pre-skipped jobs are not stored (keeps the sheet small)
+  row[C['Description'] - 1] = skipReason ? '' : safe_(String(j.description || '').slice(0, Number(s.description_max_chars) || 15000));
+  return row;
+}
+
+function processNewJobs(ctx) {
+  ctx = resolveCtx_(ctx);
+  const props = ctx.props;
+  const key = props.getProperty('OPENROUTER_KEY');
+  if (!key) { log_(ctx, 'processNewJobs', 'No OpenRouter key set (menu → 2).'); return; }
+  if (Date.now() < Number(props.getProperty('BUSY_UNTIL') || 0)) return; // another run is active
+  props.setProperty('BUSY_UNTIL', String(Date.now() + 6 * 60 * 1000));
+  const started = Date.now();
+  let checked = 0, matches = 0, errors = 0;
+  try {
+    const s = getSettings_(ctx);
+    const profile = getProfile_(ctx);
+    const sh = sheet_(ctx, TABS.JOBS);
+    const last = sh.getLastRow();
+    if (last < 2) return;
+    const statuses = sh.getRange(2, C['AI status'], last - 1, 1).getValues();
+    const todo = [];
+    const batch = Number(s.batch_size) || 15;
+    for (let i = 0; i < statuses.length && todo.length < batch; i++) {
+      if (statuses[i][0] === ST.NEW) todo.push(i + 2);
+    }
+    for (const row of todo) {
+      if (Date.now() - started > 4.5 * 60 * 1000) break; // Apps Script limit is 6 min
+      const v = sh.getRange(row, 1, 1, COLS.length).getValues()[0];
+      const job = {
+        source: v[C['Source'] - 1], title: v[C['Title'] - 1], company: v[C['Company'] - 1],
+        location: v[C['Location'] - 1], description: v[C['Description'] - 1], posted: v[C['Posted'] - 1],
+      };
+      // re-apply the free rules first, so rule changes in Settings also cover waiting jobs
+      const pre = prefilter_(job, s);
+      if (pre) {
+        sh.getRange(row, C['AI status'], 1, 8).setValues([[ST.SKIPPED, '', '', '', '', '', safe_(pre), '']]);
+        continue;
+      }
+      let out;
+      try {
+        const r = classify_(job, s, key, ctx);
+        const blockers = [r.excluded_industry, r.required_other_language ? 'requires ' + r.required_other_language : '']
+          .filter(Boolean).join(', ');
+        // "unclear" = the posting states no level or years; better to see it than miss it
+        const isMatch = r.azerbaijan_eligible === 'yes' && r.role_match && (r.seniority === 'middle' || r.seniority === 'unclear') && !blockers;
+        const letter = isMatch ? writeLetter_(job, profile, s, key, ctx) : '';
+        if (isMatch) matches++;
+        checked++;
+        out = [isMatch ? ST.MATCH : ST.CHECKED, r.azerbaijan_eligible, r.seniority, r.role_match ? 'yes' : 'no',
+          blockers, safe_(r.positive_evidence), safe_(r.reason), safe_(letter)];
+      } catch (err) {
+        errors++;
+        out = [ST.ERROR, '', '', '', '', '', safe_(String(err.message || err).slice(0, 500)), ''];
+      }
+      sh.getRange(row, C['AI status'], 1, 8).setValues([out]);
+    }
+    if (todo.length) log_(ctx, 'processNewJobs', `checked ${checked}, matches ${matches}, errors ${errors}, still waiting ${countStatus_(sh, ST.NEW)}`);
+  } finally {
+    props.deleteProperty('BUSY_UNTIL');
+  }
+}
+
+function retryErrors(ctx) {
+  ctx = resolveCtx_(ctx);
+  const sh = sheet_(ctx, TABS.JOBS);
+  const last = sh.getLastRow();
+  if (last < 2) return;
+  const rng = sh.getRange(2, C['AI status'], last - 1, 1);
+  const vals = rng.getValues();
+  let n = 0;
+  vals.forEach(r => { if (r[0] === ST.ERROR) { r[0] = ST.NEW; n++; } });
+  rng.setValues(vals);
+  log_(ctx, 'retryErrors', `${n} jobs set back to NEW`);
+}
+
+/**
+ * Runs the current free rules (age, title, location) over NEW / CHECKED / MATCH rows
+ * and marks the ones that fail as SKIPPED. Rows with "My status" filled in are not touched.
+ * Cover letters are kept. Already-SKIPPED rows are not revived.
+ */
+function reapplyRules(ctx) {
+  ctx = resolveCtx_(ctx);
+  const sh = sheet_(ctx, TABS.JOBS);
+  const last = sh.getLastRow();
+  if (last < 2) return;
+  const s = getSettings_(ctx);
+  const data = sh.getRange(2, 1, last - 1, COLS.length).getValues();
+  const statusCol = [], reasonCol = [];
+  let changed = 0;
+  data.forEach(v => {
+    let st = v[C['AI status'] - 1];
+    let reason = v[C['Reason'] - 1];
+    if ([ST.NEW, ST.CHECKED, ST.MATCH].indexOf(st) !== -1 && !v[C['My status'] - 1]) {
+      const pre = prefilter_({
+        title: v[C['Title'] - 1], location: v[C['Location'] - 1],
+        description: v[C['Description'] - 1], posted: v[C['Posted'] - 1],
+      }, s);
+      if (pre) { st = ST.SKIPPED; reason = pre; changed++; }
+    }
+    statusCol.push([st]);
+    reasonCol.push([safe_(reason)]);
+  });
+  sh.getRange(2, C['AI status'], data.length, 1).setValues(statusCol);
+  sh.getRange(2, C['Reason'], data.length, 1).setValues(reasonCol);
+  log_(ctx, 'reapplyRules', `${changed} rows changed to SKIPPED`);
+  ctx.ui().alert(`${changed} rows no longer pass the current rules and were marked SKIPPED.`);
+}

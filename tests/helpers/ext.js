@@ -7,12 +7,14 @@ const { ROOT } = require('./gas');
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 /**
- * loadExt(files, storage?, { onMessage? }) → { g(name), storage, sent, chrome }
+ * loadExt(files, storage?, { onMessage?, globals? }) → { g(name), storage, sent, chrome, listeners }
+ * globals: extra names visible to the scripts (e.g. fetch, importScripts).
  * storage: initial chrome.storage.local contents. onMessage(msg) answers chrome.runtime.sendMessage.
  */
 function loadExt(files, storage = {}, opts = {}) {
   const store = clone(storage);
   const sent = [];
+  const listeners = [];
   const chrome = {
     storage: {
       local: {
@@ -28,6 +30,7 @@ function loadExt(files, storage = {}, opts = {}) {
       onChanged: { addListener() {} },
     },
     runtime: {
+      onMessage: { addListener(fn) { listeners.push(fn); } },
       async sendMessage(msg) { sent.push(msg); return opts.onMessage ? opts.onMessage(msg) : undefined; },
       openOptionsPage() {},
       getManifest: () => JSON.parse(fs.readFileSync(path.join(ROOT, 'extension', 'manifest.json'), 'utf8')),
@@ -36,8 +39,10 @@ function loadExt(files, storage = {}, opts = {}) {
   };
   const src = files.map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n;\n');
   // eslint-disable-next-line no-new-func
-  const g = new Function('chrome', src + '\n;return function (__n) { return eval(__n); };')(chrome);
-  return { g, storage: store, sent, chrome };
+  const extra = opts.globals || {};
+  const names = ['chrome'].concat(Object.keys(extra));
+  const g = new Function(...names, src + '\n;return function (__n) { return eval(__n); };')(chrome, ...Object.keys(extra).map(k => extra[k]));
+  return { g, storage: store, sent, chrome, listeners };
 }
 
 module.exports = { loadExt };

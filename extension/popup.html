@@ -3,67 +3,25 @@
 <head>
   <meta charset="utf-8">
   <style>
-    body { font: 13px/1.45 system-ui, sans-serif; width: 360px; margin: 0; padding: 12px; color: #1d2226; }
+    body { font: 13px/1.45 system-ui, sans-serif; width: 320px; margin: 0; padding: 12px; color: #1d2226; }
     h1 { font-size: 15px; margin: 0 0 8px; }
-    h2 { font-size: 13px; margin: 14px 0 6px; }
     pre { white-space: pre-wrap; background: #f6f8fa; border-radius: 6px; padding: 8px; margin: 0; font: inherit; }
     .row { display: flex; gap: 6px; margin-top: 8px; }
     button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid #8c959f; background: #f6f8fa; cursor: pointer; }
     button.primary { background: #0a66c2; border-color: #0a66c2; color: #fff; }
     button:disabled { opacity: .5; cursor: default; }
-    label { display: block; margin-top: 6px; font-size: 12px; color: #5e6670; }
-    input, textarea { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; padding: 5px; border: 1px solid #c9cdd2; border-radius: 6px; }
-    textarea { height: 110px; }
     .msg { font-size: 12px; margin-top: 6px; color: #5e6670; white-space: pre-wrap; }
-    details summary { cursor: pointer; font-weight: 600; margin-top: 12px; }
-    .grid { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: 12px; }
-    .grid input { width: 52px; }
-    small { color: #5e6670; }
-    label.check { display: flex; gap: 6px; align-items: flex-start; color: #1d2226; margin-top: 8px; }
-    label.check input { width: auto; margin-top: 2px; }
-    button.link { border: none; background: none; color: #0a66c2; padding: 2px 0; font-size: 12px; margin-top: 4px; }
   </style>
 </head>
 <body>
-  <h1>Job Parser</h1>
+  <h1>Parserius</h1>
   <pre id="status">Loading…</pre>
   <div class="row">
     <button id="start" class="primary">Start session</button>
     <button id="stop">Stop</button>
+    <button id="dashboard">Dashboard</button>
   </div>
   <div class="msg" id="hint"></div>
-
-  <details id="settingsBox">
-    <summary>Settings</summary>
-    <label>Web app URL (from the sheet: Job Parser → Show extension token &amp; URL)</label>
-    <input id="url" placeholder="https://script.google.com/macros/s/.../exec">
-    <label>Extension token</label>
-    <input id="token" type="password" placeholder="token from the sheet">
-    <label>Searches, in priority order. One per line: <b>Label | URL</b></label>
-    <textarea id="searches"></textarea>
-
-    <h2>Limits</h2>
-    <div class="grid">
-      <span>Jobs per session</span><span><input id="jpsMin" type="number" min="1"> – <input id="jpsMax" type="number" min="1"></span>
-      <span>Max minutes per session</span><span><input id="maxMin" type="number" min="0"> <small>0 = no limit</small></span>
-      <span>Break between sessions (min)</span><span><input id="brMin" type="number" min="0"> – <input id="brMax" type="number" min="0"></span>
-      <span>Sessions per day</span><span><input id="spd" type="number" min="1"></span>
-      <span>Jobs per day</span><span><input id="jpd" type="number" min="1"></span>
-      <span>Active hours</span><span><input id="hFrom" type="number" min="0" max="24"> – <input id="hTo" type="number" min="0" max="24"> <small>0–24 = any time</small></span>
-    </div>
-    <div class="grid">
-      <span>Max pages per search</span><span><input id="maxPages" type="number" min="0"> <small>0 = all pages</small></span>
-    </div>
-    <label class="check"><input id="auto" type="checkbox"> Start the next session by itself after the break (keep the LinkedIn tab open)</label>
-    <label class="check"><input id="newest" type="checkbox"> Newest jobs first</label>
-    <label class="check"><input id="stopNew" type="checkbox"> With newest first: move to the next search once a page has only jobs already in the sheet</label>
-    <button id="resetLimits" class="link">Reset limits to defaults</button>
-    <div class="row">
-      <button id="save">Save</button>
-      <button id="test">Test connection</button>
-    </div>
-    <div class="msg" id="settingsMsg"></div>
-  </details>
 
   <script src="common.js"></script>
   <script src="popup.js"></script>

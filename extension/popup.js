@@ -1,3 +1,4 @@
+// The small popup: status, Start / Stop a LinkedIn session, open the dashboard. Everything else is in the dashboard.
 const $ = id => document.getElementById(id);
 
 async function render() {
@@ -5,7 +6,7 @@ async function render() {
   const s = await getState();
   const now = Date.now();
   const c = canStart(s, now);
-  const next = st.searches[s.searchIndex % st.searches.length];
+  const next = st.searches.length ? st.searches[s.searchIndex % st.searches.length] : null;
   let line3;
   if (s.session) {
     line3 = `▶ Running session ${s.session.no}: ${s.session.opened}/${s.session.jobLimit} jobs` +
@@ -24,96 +25,21 @@ async function render() {
   if (s.lastMessage) lines.push(`Last: ${s.lastMessage}`);
   $('status').textContent = lines.join('\n');
   const configured = st.webAppUrl && st.token;
-  $('start').disabled = !c.ok || !configured;
+  $('start').disabled = !c.ok || !configured || !st.searches.length;
   $('stop').disabled = !s.session && !s.autoPending;
   $('stop').textContent = s.session ? 'Stop' : 'Cancel auto-start';
-  $('hint').textContent = configured ? '' : 'First open Settings and paste the web app URL and token from your sheet.';
-  if (!configured) $('settingsBox').open = true;
+  $('hint').textContent = !configured ? 'First open the dashboard and connect your sheet.'
+    : !st.searches.length ? 'Add LinkedIn searches in the dashboard.' : '';
 }
 
-async function loadSettings() {
-  const st = await getSettings();
-  $('url').value = st.webAppUrl;
-  $('token').value = st.token;
-  $('searches').value = st.searches.map(x => `${x.label} | ${x.url}`).join('\n');
-  $('jpsMin').value = LIMITS.jobsPerSession[0];
-  $('jpsMax').value = LIMITS.jobsPerSession[1];
-  $('maxMin').value = LIMITS.maxSessionMinutes;
-  $('brMin').value = LIMITS.breakBetweenSessionsMin[0];
-  $('brMax').value = LIMITS.breakBetweenSessionsMin[1];
-  $('spd').value = LIMITS.sessionsPerDay;
-  $('jpd').value = LIMITS.dailyJobCap;
-  $('hFrom').value = LIMITS.activeHours[0];
-  $('hTo').value = LIMITS.activeHours[1];
-  $('auto').checked = !!LIMITS.autoContinue;
-  $('maxPages').value = LIMITS.maxPagesPerSearch;
-  $('newest').checked = !!LIMITS.newestFirst;
-  $('stopNew').checked = !!LIMITS.stopWhenNothingNew;
-}
-
-function num(id, min, max) {
-  const v = Math.round(Number($(id).value));
-  return Math.min(max, Math.max(min, isNaN(v) ? min : v));
-}
-
-function readLimits() {
-  const pair = (a, b, min, max) => { const x = num(a, min, max), y = num(b, min, max); return [Math.min(x, y), Math.max(x, y)]; };
-  return {
-    jobsPerSession: pair('jpsMin', 'jpsMax', 1, 1000),
-    maxSessionMinutes: num('maxMin', 0, 600),
-    breakBetweenSessionsMin: pair('brMin', 'brMax', 0, 600),
-    sessionsPerDay: num('spd', 1, 50),
-    dailyJobCap: num('jpd', 1, 2000),
-    activeHours: pair('hFrom', 'hTo', 0, 24),
-    autoContinue: $('auto').checked,
-    maxPagesPerSearch: num('maxPages', 0, 100),
-    newestFirst: $('newest').checked,
-    stopWhenNothingNew: $('stopNew').checked,
-  };
-}
-
-async function saveAll(limits) {
-  const searches = parseSearches($('searches').value);
-  const url = $('url').value.trim();
-  if (url && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) {
-    $('settingsMsg').textContent = 'The URL should look like https://script.google.com/macros/s/…/exec';
-    return;
-  }
-  await chrome.storage.local.set({ settings: {
-    webAppUrl: url, token: $('token').value.trim(),
-    searches: searches.length ? searches : DEFAULT_SEARCHES,
-    limits,
-  } });
-  applyLimits(limits);
-  // a running break never lasts longer than the new maximum break
-  const s = await getState();
-  if (s.nextAllowedAt && s.lastSessionEnd) {
-    s.nextAllowedAt = Math.min(s.nextAllowedAt, s.lastSessionEnd + LIMITS.breakBetweenSessionsMin[1] * 60000);
-  } else if (s.nextAllowedAt) {
-    s.nextAllowedAt = Math.min(s.nextAllowedAt, Date.now() + LIMITS.breakBetweenSessionsMin[1] * 60000);
-  }
-  await saveState(s);
-  $('settingsMsg').textContent = `Saved. ${searches.length || DEFAULT_SEARCHES.length} searches.`;
-  await loadSettings();
-  render();
-}
-
-$('save').onclick = () => saveAll(readLimits());
-
-$('resetLimits').onclick = () => saveAll({});
-
-$('test').onclick = async () => {
-  $('settingsMsg').textContent = 'Testing…';
-  const res = await chrome.runtime.sendMessage({ type: 'sheet', body: { action: 'check', ids: [] } });
-  $('settingsMsg').textContent = res && res.ok ? '✔ Connected to your sheet.' : '✖ ' + ((res && res.error) || 'No answer');
-};
+$('dashboard').onclick = () => { chrome.runtime.openOptionsPage(); window.close(); };
 
 $('start').onclick = async () => {
   const st = await getSettings();
   const s = await getState();
   const now = Date.now();
   const c = canStart(s, now);
-  if (!c.ok) { render(); return; }
+  if (!c.ok || !st.searches.length) { render(); return; }
   s.session = newSession(s, now);
   s.autoPending = false;
   await saveState(s);
@@ -133,5 +59,5 @@ $('stop').onclick = async () => {
   render();
 };
 
-loadSettings().then(render);
+render();
 setInterval(render, 5000);

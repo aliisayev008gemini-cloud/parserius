@@ -6,6 +6,7 @@
   window.__jobParserLoaded = true;
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const NO_SEARCHES = 'No LinkedIn searches yet. Add them in the dashboard.';
   const current = { search: '', page: 0 };
   let running = false, paused = false, abort = false;
   let pausedMs = 0, lastDescription = '', detailFailures = 0, mouse = { x: 300, y: 300 };
@@ -41,25 +42,6 @@
   function getCards() {
     const seen = new Set();
     return cardEls().map(parseCard).filter(c => c.id && !seen.has(c.id) && seen.add(c.id));
-  }
-
-  function ageDays(posted) {
-    const t = String(posted || '').toLowerCase();
-    const m = t.match(/(\d+)\s*(minute|min|hour|hr|day|week|wk|month|mo|year|yr)s?\s*ago/);
-    if (!m) return /just now|today/.test(t) ? 0 : (/yesterday/.test(t) ? 1 : null);
-    const n = Number(m[1]), u = m[2];
-    return n * (/^(minute|min)/.test(u) ? 1 / 1440 : /^(hour|hr)/.test(u) ? 1 / 24 : u === 'day' ? 1 : /^(week|wk)/.test(u) ? 7 : /^(month|mo)/.test(u) ? 30 : 365);
-  }
-
-  /** Free rules on the card alone. Returns a reason or ''. */
-  function skipReason(c) {
-    const age = ageDays(c.posted);
-    if (age !== null && age > RULES.maxAgeDays) return 'too old';
-    if (!RULES.titleInclude.test(c.title)) return 'title not target role';
-    if (RULES.titleExclude.test(c.title)) return 'title level excluded';
-    if (RULES.workplaceDeny.test(c.location)) return 'not remote';
-    if (RULES.locationDeny.test(c.location) && !RULES.locationAllow.test(c.location)) return 'location excluded';
-    return '';
   }
 
   function aboutJobBox() {
@@ -265,6 +247,7 @@
       const { searches } = await getSettings();
       const s = await getState();
       if (!s.autoPending) break;                       // cancelled from the popup
+      if (!searches.length) { ui.done(NO_SEARCHES); return; }
       if (s.session) { ui.done('A session was started from the popup.'); return; }
       const c = canStart(s, Date.now());
       if (c.ok) {
@@ -382,6 +365,8 @@
     ui.show();
     badge('ON', '#188038');
     const { searches } = await getSettings();
+    if (!searches.length) return endSession({ reason: NO_SEARCHES });
+    const rules = await getRules(sheet); // the sheet's free rules (cached if the sheet can't be reached)
     let s = await getState();
     ui.counts(s);
     const search = searches[s.searchIndex % searches.length];
@@ -416,7 +401,7 @@
       s.scannedToday += cards.length;
       await saveState(s);
 
-      const candidates = cards.filter(c => !skipReason(c));
+      const candidates = cards.filter(c => !cardSkipReason(c, rules));
       const chk = (await sheet({
         action: 'check',
         ids: candidates.map(c => 'li:' + c.id),
@@ -557,7 +542,7 @@
   // ───────────── start ─────────────
 
   if (window.__JP_TEST) { // used only by offline tests
-    window.__JP = { getCards, skipReason, descriptionText, applyType, workplaceChip, challengeVisible, detailReady };
+    window.__JP = { getCards, descriptionText, applyType, workplaceChip, challengeVisible, detailReady };
     return;
   }
 

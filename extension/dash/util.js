@@ -54,6 +54,12 @@ function buildChecklist(info, ext) {
   ];
 }
 
+/** Job links come from the web: only http(s) may become a clickable link (no javascript:, data:, …). */
+function safeUrl(u) {
+  const s = String(u == null ? '' : u).trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+}
+
 function fmtMoney(n) {
   return '$' + (Number(n) || 0).toFixed(2);
 }

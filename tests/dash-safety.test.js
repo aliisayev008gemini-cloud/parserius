@@ -16,6 +16,17 @@ test('dashboard files exist', () => {
   }
 });
 
+test('every section file is loaded by dashboard.html and registers itself', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'extension', 'dashboard.html'), 'utf8');
+  const expected = ['connection', 'matches', 'jobs'];
+  for (const id of expected) {
+    const f = `extension/dash/${id}.js`;
+    assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+    assert.match(html, new RegExp(`<script src="dash/${id}\\.js"></script>`), id);
+    assert.match(fs.readFileSync(path.join(ROOT, f), 'utf8'), new RegExp(`window\\.Sections(\\.${id}|\\['${id}'\\])\\s*=`), id);
+  }
+});
+
 test('no interpolated innerHTML / outerHTML / insertAdjacentHTML in dashboard code', () => {
   for (const f of dashFiles()) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');

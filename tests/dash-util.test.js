@@ -34,6 +34,17 @@ test('checklist order and done flags', () => {
   assert.equal(bc({ ok: false }, { webAppUrl: 'u', token: 't' })[0].done, false);
 });
 
+test('safeUrl keeps only http(s) links', () => {
+  const s = u.g('safeUrl');
+  assert.equal(s('https://example.com/job/1'), 'https://example.com/job/1');
+  assert.equal(s('http://x.y'), 'http://x.y');
+  assert.equal(s('javascript:alert(1)'), '');
+  assert.equal(s(' JAVASCRIPT:alert(1)'), '');
+  assert.equal(s('data:text/html,<b>'), '');
+  assert.equal(s('/relative'), '');
+  assert.equal(s(null), '');
+});
+
 test('fmtMoney and fmtAgo', () => {
   assert.equal(u.g('fmtMoney')(0.123), '$0.12');
   assert.equal(u.g('fmtMoney')(undefined), '$0.00');

@@ -56,3 +56,12 @@ test('fmtMoney and fmtAgo', () => {
   assert.equal(u.g('fmtAgo')(''), '—');
   assert.equal(u.g('fmtAgo')('nonsense'), '—');
 });
+
+test('clampLimits keeps limits in range and pairs in order (old popup rules)', () => {
+  const r = u.g('clampLimits')({ jpsMin: '70', jpsMax: '40', maxMin: '-5', brMin: '10', brMax: '25', spd: '999', jpd: 'abc',
+    hFrom: '0', hTo: '24', auto: true, maxPages: '3', newest: false, stopNew: true });
+  assert.deepEqual(r, {
+    jobsPerSession: [40, 70], maxSessionMinutes: 0, breakBetweenSessionsMin: [10, 25], sessionsPerDay: 50, dailyJobCap: 1,
+    activeHours: [0, 24], autoContinue: true, maxPagesPerSearch: 3, newestFirst: false, stopWhenNothingNew: true,
+  });
+});

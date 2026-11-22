@@ -18,7 +18,7 @@ test('dashboard files exist', () => {
 
 test('every section file is loaded by dashboard.html and registers itself', () => {
   const html = fs.readFileSync(path.join(ROOT, 'extension', 'dashboard.html'), 'utf8');
-  const expected = ['connection', 'matches', 'jobs'];
+  const expected = ['connection', 'matches', 'jobs', 'preferences', 'cv', 'linkedin', 'log'];
   for (const id of expected) {
     const f = `extension/dash/${id}.js`;
     assert.ok(fs.existsSync(path.join(ROOT, f)), f);

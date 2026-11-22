@@ -94,6 +94,24 @@ function formToPrefs(form, catalog) {
   };
 }
 
+/** LinkedIn limits form values → limits (the rules the old popup used: clamp to range, order pairs). */
+function clampLimits(v) {
+  const num = (x, min, max) => { const n = Math.round(Number(x)); return Math.min(max, Math.max(min, isNaN(n) ? min : n)); };
+  const pair = (a, b, min, max) => { const x = num(a, min, max), y = num(b, min, max); return [Math.min(x, y), Math.max(x, y)]; };
+  return {
+    jobsPerSession: pair(v.jpsMin, v.jpsMax, 1, 1000),
+    maxSessionMinutes: num(v.maxMin, 0, 600),
+    breakBetweenSessionsMin: pair(v.brMin, v.brMax, 0, 600),
+    sessionsPerDay: num(v.spd, 1, 50),
+    dailyJobCap: num(v.jpd, 1, 2000),
+    activeHours: pair(v.hFrom, v.hTo, 0, 24),
+    autoContinue: !!v.auto,
+    maxPagesPerSearch: num(v.maxPages, 0, 100),
+    newestFirst: !!v.newest,
+    stopWhenNothingNew: !!v.stopNew,
+  };
+}
+
 /** Job links come from the web: only http(s) may become a clickable link (no javascript:, data:, …). */
 function safeUrl(u) {
   const s = String(u == null ? '' : u).trim();

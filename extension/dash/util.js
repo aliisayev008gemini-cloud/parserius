@@ -54,6 +54,46 @@ function buildChecklist(info, ext) {
   ];
 }
 
+// ───────────── preferences form ↔ sheet settings ─────────────
+
+const LEVELS = ['junior', 'middle', 'senior', 'lead', 'unclear'];
+const splitList = v => String(v == null ? '' : v).split(/[,\n]/).map(x => x.trim()).filter(Boolean);
+
+/** Sheet preferences → form model. Roles matching a catalog id or label become checkboxes; the rest is free text. */
+function prefsToForm(prefs, catalog) {
+  const p = prefs || {};
+  const roles = {};
+  catalog.forEach(f => { roles[f.id] = false; });
+  const free = [];
+  splitList(p.target_roles).forEach(item => {
+    const k = item.toLowerCase();
+    const f = catalog.find(x => x.id === k || x.label.toLowerCase() === k);
+    if (f) roles[f.id] = true; else free.push(item);
+  });
+  const allowed = splitList(p.allowed_levels).map(x => x.toLowerCase());
+  const levels = {};
+  LEVELS.forEach(l => { levels[l] = allowed.indexOf(l) !== -1; });
+  const s = k => String(p[k] == null ? '' : p[k]);
+  return {
+    country: s('candidate_country'), timezone: s('candidate_timezone'), years: s('candidate_years'), summary: s('candidate_summary'),
+    roles, freeRoles: free.join(', '), levels,
+    languages: s('work_languages'), industries: s('excluded_industries'), regions: s('regions_include_me'),
+    excludes: s('places_exclude_me'), priority: s('priority_locations'), keywords: s('board_keywords'),
+  };
+}
+
+/** Form model → sheet preferences (the exact inverse of prefsToForm; roles in catalog order, then free text). */
+function formToPrefs(form, catalog) {
+  const roles = catalog.filter(f => form.roles && form.roles[f.id]).map(f => f.id).concat(splitList(form.freeRoles));
+  return {
+    candidate_country: form.country, candidate_timezone: form.timezone, candidate_years: form.years, candidate_summary: form.summary,
+    target_roles: roles.join(', '),
+    allowed_levels: LEVELS.filter(l => form.levels && form.levels[l]).join(', '),
+    work_languages: form.languages, excluded_industries: form.industries, regions_include_me: form.regions,
+    places_exclude_me: form.excludes, priority_locations: form.priority, board_keywords: form.keywords,
+  };
+}
+
 /** Job links come from the web: only http(s) may become a clickable link (no javascript:, data:, …). */
 function safeUrl(u) {
   const s = String(u == null ? '' : u).trim();

@@ -16,7 +16,22 @@ const ACTIONS = {
   getRules: apiGetRules_,
   getPreferences: apiGetPreferences_,
   getProfile: apiGetProfile_,
+  updateJob: apiUpdateJob_,
+  regenerateLetter: apiRegenerateLetter_,
+  savePreferences: apiSavePreferences_,
+  saveProfile: apiSaveProfile_,
+  setKey: apiSetKey_,
+  testModels: apiTestModels_,
+  retryErrors: apiRetryErrors_,
+  reapplyRules: apiReapplyRules_,
+  rotateToken: apiRotateToken_,
+  runNow: apiRunNow_,
+  schedule: apiSchedule_,
 };
+
+const MY_STATUSES = ['', 'applied', 'skip', 'interview', 'rejected', 'offer'];
+const NUMBER_SETTINGS = ['candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
+const CV_MAX_CHARS = 50000;
 
 function doPost(e, ctx) {
   ctx = resolveCtx_(ctx);
@@ -173,4 +188,103 @@ function apiGetPreferences_(body, ctx) {
 function apiGetProfile_(body, ctx) {
   const sh = ctx.ss.getSheetByName(TABS.PROFILE);
   return { ok: true, cv: sh ? String(sh.getRange('A2').getValue() || '') : '' };
+}
+
+// ───────────── dashboard: write ─────────────
+
+function apiUpdateJob_(body, ctx) {
+  if (body.myStatus !== undefined && MY_STATUSES.indexOf(String(body.myStatus)) === -1) return { ok: false, error: 'bad status' };
+  const lock = ctx.lock();
+  lock.waitLock(30000);
+  try {
+    const row = findJobRow_(ctx, body.id);
+    if (row === -1) return { ok: false, error: 'not found' };
+    const sh = sheet_(ctx, TABS.JOBS);
+    if (body.myStatus !== undefined) sh.getRange(row, C['My status']).setValue(String(body.myStatus));
+    if (body.notes !== undefined) sh.getRange(row, C['Notes']).setValue(safe_(body.notes));
+    if (body.letter !== undefined) sh.getRange(row, C['Cover letter']).setValue(safe_(body.letter));
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function apiRegenerateLetter_(body, ctx) {
+  const key = ctx.props.getProperty('OPENROUTER_KEY');
+  if (!key) return { ok: false, error: 'No OpenRouter key yet. Set it in Connection.' };
+  const s = getSettings_(ctx);
+  if (todaysCost_(ctx) >= dailyBudget_(s)) return { ok: false, error: 'Daily AI budget reached' };
+  const row = findJobRow_(ctx, body.id);
+  if (row === -1) return { ok: false, error: 'not found' };
+  const sh = sheet_(ctx, TABS.JOBS);
+  const v = sh.getRange(row, 1, 1, COLS.length).getValues()[0];
+  const job = { title: v[C['Title'] - 1], company: v[C['Company'] - 1], location: v[C['Location'] - 1], description: v[C['Description'] - 1] };
+  const letter = writeLetter_(job, getProfile_(ctx), s, key, ctx);
+  sh.getRange(row, C['Cover letter']).setValue(safe_(letter));
+  return { ok: true, letter };
+}
+
+/** Validates everything first; writes nothing unless all of it is valid. */
+function apiSavePreferences_(body, ctx) {
+  const otherKeys = DEFAULT_SETTINGS.map(r => r[0]).filter(k => PREF_KEYS.indexOf(k) === -1 && RULE_KEYS.indexOf(k) === -1);
+  const groups = [[body.prefs, PREF_KEYS], [body.settings, otherKeys], [body.overrides, RULE_KEYS]];
+  const out = {};
+  for (const [obj, allowed] of groups) {
+    if (!obj) continue;
+    for (const k of Object.keys(obj)) {
+      if (allowed.indexOf(k) === -1) return { ok: false, error: 'unknown setting: ' + k, field: k };
+      const v = String(obj[k] == null ? '' : obj[k]).trim();
+      if (NUMBER_SETTINGS.indexOf(k) !== -1 && v !== '' && !(Number(v) >= 0)) return { ok: false, error: k + ' must be a number (0 or more)', field: k };
+      if (RULE_KEYS.indexOf(k) !== -1 && v) {
+        try { new RegExp(v, 'i'); } catch (e) { return { ok: false, error: k + ' is not a valid regex', field: k }; }
+      }
+      out[k] = v;
+    }
+  }
+  if (Object.keys(out).length) saveSettings_(ctx, out);
+  return { ok: true, generated: generateRules_(getSettings_(ctx)) };
+}
+
+function apiSaveProfile_(body, ctx) {
+  const cv = String(body.cv == null ? '' : body.cv);
+  if (cv.length > CV_MAX_CHARS) return { ok: false, error: `CV is too long (max ${CV_MAX_CHARS} characters)` };
+  getOrCreate_(ctx.ss, TABS.PROFILE).getRange('A2').setValue(safe_(cv));
+  return { ok: true };
+}
+
+/** Write-only: the key is stored, never sent back. */
+function apiSetKey_(body, ctx) {
+  const key = String(body.key || '').trim();
+  if (!/^sk-or-/.test(key)) return { ok: false, error: 'That does not look like an OpenRouter key (it starts with sk-or-).' };
+  ctx.props.setProperty('OPENROUTER_KEY', key);
+  return { ok: true };
+}
+
+function apiTestModels_(body, ctx) {
+  return { ok: true, results: testModelsCore_(ctx) };
+}
+
+function apiRetryErrors_(body, ctx) {
+  return { ok: true, count: retryErrorsCore_(ctx) };
+}
+
+function apiReapplyRules_(body, ctx) {
+  return { ok: true, changed: reapplyRulesCore_(ctx) };
+}
+
+function apiRotateToken_(body, ctx) {
+  const token = Utilities.getUuid().replace(/-/g, '');
+  ctx.props.setProperty('EXT_TOKEN', token);
+  log_(ctx, 'web app', 'Extension token changed');
+  return { ok: true, token };
+}
+
+function apiRunNow_(body, ctx) {
+  if (['fetch', 'ai'].indexOf(body.what) === -1) return { ok: false, error: 'what must be "fetch" or "ai"' };
+  return { ok: true, scheduled: runNowCore_(ctx, body.what) };
+}
+
+function apiSchedule_(body, ctx) {
+  if (typeof body.set === 'boolean') scheduleCore_(ctx, body.set);
+  return { ok: true, on: scheduleOn_(ctx) };
 }

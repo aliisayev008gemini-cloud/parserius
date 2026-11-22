@@ -106,43 +106,86 @@ function setApiKey(ctx) {
   ui.alert('Key saved. Next: Job Parser → 3. Test OpenRouter models.');
 }
 
-function testOpenRouter(ctx) {
-  ctx = resolveCtx_(ctx);
-  const ui = ctx.ui();
+/** Tests both models with a tiny prompt. Throws when no key is set. */
+function testModelsCore_(ctx) {
   const key = ctx.props.getProperty('OPENROUTER_KEY');
-  if (!key) { ui.alert('No key yet. Use "2. Set OpenRouter API key" first.'); return; }
+  if (!key) throw new Error('No OpenRouter key yet. Set it first.');
   const s = getSettings_(ctx);
-  const lines = [];
-  [['filter_model', s.filter_model], ['letter_model', s.letter_model]].forEach(([name, model]) => {
+  return [['filter_model', s.filter_model], ['letter_model', s.letter_model]].map(([name, model]) => {
     try {
       const res = callLLM_(ctx, key, model, 'You are a test.', 'Reply with exactly: OK', { maxTokens: 300, temperature: 0 });
       recordCost_(ctx, 'test', model, res);
-      lines.push(`✅ ${name} (${model}): ${res.text.slice(0, 40)}`);
+      return { name, model, ok: true, message: res.text.slice(0, 40) };
     } catch (err) {
-      lines.push(`❌ ${name} (${model}): ${String(err.message || err).slice(0, 300)}`);
+      return { name, model, ok: false, message: String(err.message || err).slice(0, 300) };
     }
   });
+}
+
+function testOpenRouter(ctx) {
+  ctx = resolveCtx_(ctx);
+  const ui = ctx.ui();
+  if (!ctx.props.getProperty('OPENROUTER_KEY')) { ui.alert('No key yet. Use "2. Set OpenRouter API key" first.'); return; }
+  const lines = testModelsCore_(ctx).map(r => `${r.ok ? '✅' : '❌'} ${r.name} (${r.model}): ${r.message}`);
   ui.alert(lines.join('\n\n') + '\n\nIf a model fails, put another model ID from openrouter.ai/models into the Settings tab.');
+}
+
+// ───────────── schedule ─────────────
+
+const SCHEDULE_HANDLERS = ['processNewJobs', 'fetchBoards'];
+
+/** Turns the 15-minute AI run and the 6-hour job-board fetch on or off. Returns the new state. */
+function scheduleCore_(ctx, on) {
+  ctx.script.getProjectTriggers()
+    .filter(t => SCHEDULE_HANDLERS.indexOf(t.getHandlerFunction()) !== -1)
+    .forEach(t => ctx.script.deleteTrigger(t));
+  if (on) {
+    ctx.script.newTrigger('processNewJobs').timeBased().everyMinutes(15).create();
+    ctx.script.newTrigger('fetchBoards').timeBased().everyHours(6).create();
+  }
+  return scheduleOn_(ctx);
+}
+
+function scheduleOn_(ctx) {
+  return ctx.script.getProjectTriggers().some(t => t.getHandlerFunction() === 'processNewJobs');
 }
 
 function installTriggers(ctx) {
   ctx = resolveCtx_(ctx);
-  removeTriggers_(ctx, true);
-  ctx.script.newTrigger('processNewJobs').timeBased().everyMinutes(15).create();
-  ctx.script.newTrigger('fetchBoards').timeBased().everyHours(6).create();
+  scheduleCore_(ctx, true);
   ctx.ui().alert('Schedule started:\n• AI checks new jobs every 15 minutes\n• Job boards are fetched every 6 hours\n\nUse "Fetch job boards now" to get the first batch immediately.');
 }
 
 function removeTriggers(ctx) {
   ctx = resolveCtx_(ctx);
-  removeTriggers_(ctx, false);
+  scheduleCore_(ctx, false);
+  ctx.ui().alert('Automatic schedule stopped.');
 }
 
-function removeTriggers_(ctx, silent) {
-  ctx.script.getProjectTriggers()
-    .filter(t => ['processNewJobs', 'fetchBoards'].indexOf(t.getHandlerFunction()) !== -1)
-    .forEach(t => ctx.script.deleteTrigger(t));
-  if (!silent) ctx.ui().alert('Automatic schedule stopped.');
+// ───────────── run now (from the dashboard) ─────────────
+
+/** Queues 'fetch' or 'ai' to run in about a minute (web requests must answer quickly). */
+function runNowCore_(ctx, what) {
+  let pending = [];
+  try { pending = JSON.parse(ctx.props.getProperty('RUN_ONCE') || '[]'); } catch (e) { pending = []; }
+  const scheduled = pending.indexOf(what) === -1;
+  if (scheduled) pending.push(what);
+  ctx.props.setProperty('RUN_ONCE', JSON.stringify(pending));
+  if (!ctx.script.getProjectTriggers().some(t => t.getHandlerFunction() === 'runOnce')) {
+    ctx.script.newTrigger('runOnce').timeBased().after(60 * 1000).create();
+  }
+  return scheduled;
+}
+
+/** Trigger handler: runs what runNow queued, then removes its own trigger. */
+function runOnce(ctx) {
+  ctx = resolveCtx_(ctx);
+  let pending = [];
+  try { pending = JSON.parse(ctx.props.getProperty('RUN_ONCE') || '[]'); } catch (e) { pending = []; }
+  ctx.props.deleteProperty('RUN_ONCE');
+  ctx.script.getProjectTriggers().filter(t => t.getHandlerFunction() === 'runOnce').forEach(t => ctx.script.deleteTrigger(t));
+  if (pending.indexOf('fetch') !== -1) fetchBoards(ctx);
+  if (pending.indexOf('ai') !== -1) processNewJobs(ctx);
 }
 
 function showToken(ctx) {

@@ -158,29 +158,34 @@ function processNewJobs(ctx) {
   }
 }
 
-function retryErrors(ctx) {
-  ctx = resolveCtx_(ctx);
+/** Sets ERROR rows back to NEW so the AI tries them again. Returns how many. */
+function retryErrorsCore_(ctx) {
   const sh = sheet_(ctx, TABS.JOBS);
   const last = sh.getLastRow();
-  if (last < 2) return;
+  if (last < 2) return 0;
   const rng = sh.getRange(2, C['AI status'], last - 1, 1);
   const vals = rng.getValues();
   let n = 0;
   vals.forEach(r => { if (r[0] === ST.ERROR) { r[0] = ST.NEW; n++; } });
   rng.setValues(vals);
   log_(ctx, 'retryErrors', `${n} jobs set back to NEW`);
+  return n;
+}
+
+function retryErrors(ctx) {
+  ctx = resolveCtx_(ctx);
+  ctx.ui().alert(`${retryErrorsCore_(ctx)} jobs set back to NEW. The AI checks them on its next run.`);
 }
 
 /**
  * Runs the current free rules (age, title, location) over NEW / CHECKED / MATCH rows
  * and marks the ones that fail as SKIPPED. Rows with "My status" filled in are not touched.
- * Cover letters are kept. Already-SKIPPED rows are not revived.
+ * Cover letters are kept. Already-SKIPPED rows are not revived. Returns how many changed.
  */
-function reapplyRules(ctx) {
-  ctx = resolveCtx_(ctx);
+function reapplyRulesCore_(ctx) {
   const sh = sheet_(ctx, TABS.JOBS);
   const last = sh.getLastRow();
-  if (last < 2) return;
+  if (last < 2) return 0;
   const s = getSettings_(ctx);
   const rules = effectiveRules_(s, ctx);
   const data = sh.getRange(2, 1, last - 1, COLS.length).getValues();
@@ -202,5 +207,18 @@ function reapplyRules(ctx) {
   sh.getRange(2, C['AI status'], data.length, 1).setValues(statusCol);
   sh.getRange(2, C['Reason'], data.length, 1).setValues(reasonCol);
   log_(ctx, 'reapplyRules', `${changed} rows changed to SKIPPED`);
+  return changed;
+}
+
+function reapplyRules(ctx) {
+  ctx = resolveCtx_(ctx);
+  const changed = reapplyRulesCore_(ctx);
   ctx.ui().alert(`${changed} rows no longer pass the current rules and were marked SKIPPED.`);
+}
+
+/** Row number (2-based) of a job ID in the Jobs tab, or -1. */
+function findJobRow_(ctx, id) {
+  const ids = idColumn_(sheet_(ctx, TABS.JOBS));
+  const i = ids.indexOf(String(id));
+  return i === -1 ? -1 : i + 2;
 }

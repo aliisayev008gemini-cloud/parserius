@@ -21,18 +21,115 @@ const LIMITS = {
   stopWhenNothingNew: true,       // editable: with newest-first, move to the next search once a page has only known jobs
 };
 
-// Same idea as the sheet's free rules. The sheet checks again anyway.
-const RULES = {
+// ───────────── free rules (the same ones the sheet uses) ─────────────
+
+const NEVER = /(?!)/;
+
+/** Offline fallback when the sheet can't be reached and nothing is cached. The sheet checks every job again. */
+const DEFAULT_RULES = {
   titleInclude: /devops|dev ops|platform|\bsre\b|site reliability|reliability engineer|mlops|ml ops|ml platform|ml infrastructure|infrastructure engineer|cloud engineer|kubernetes/i,
   titleExclude: /senior|\bsr\b|\bsr\.|staff|principal|\blead\b|head of|manager|director|\bvp\b|junior|\bjr\b|\bjr\.|intern|trainee|graduate|architect|sales|recruit|account exec|support specialist/i,
   workplaceDeny: /\bon-?site\b|\bhybrid\b|in[- ]office/i,
   locationDeny: /\b(usa?|u\.s\.|united states|us only|canada|north america|latam|latin america|americas|brazil|mexico|india|philippines|australia|new zealand|uk only|japan|singapore)\b/i,
   locationAllow: /worldwide|anywhere|global|emea|azerbaijan/i,
+  locationPriority: NEVER,
   maxAgeDays: 7,
 };
 
+/** The sheet's rule strings (getRules) → RegExps. A broken title_include falls back to the default instead of skipping everything. */
+function compileRules(strs, maxAgeDays) {
+  const rx = (s, fallback) => { try { return s ? new RegExp(s, 'i') : fallback; } catch (e) { return fallback; } };
+  strs = strs || {};
+  return {
+    titleInclude: rx(strs.title_include, DEFAULT_RULES.titleInclude),
+    titleExclude: rx(strs.title_exclude, NEVER),
+    workplaceDeny: rx(strs.workplace_deny, NEVER),
+    locationDeny: rx(strs.location_deny, NEVER),
+    locationAllow: rx(strs.location_allow, NEVER),
+    locationPriority: rx(strs.location_priority, NEVER),
+    maxAgeDays: Number(maxAgeDays) || 7,
+  };
+}
+
+function cardAgeDays(posted) {
+  const t = String(posted || '').toLowerCase();
+  const m = t.match(/(\d+)\s*(minute|min|hour|hr|day|week|wk|month|mo|year|yr)s?\s*ago/);
+  if (!m) return /just now|today/.test(t) ? 0 : (/yesterday/.test(t) ? 1 : null);
+  const n = Number(m[1]), u = m[2];
+  return n * (/^(minute|min)/.test(u) ? 1 / 1440 : /^(hour|hr)/.test(u) ? 1 / 24 : u === 'day' ? 1 : /^(week|wk)/.test(u) ? 7 : /^(month|mo)/.test(u) ? 30 : 365);
+}
+
+/** Free rules on a LinkedIn card alone (same order as the sheet's prefilter). Returns a reason or ''. */
+function cardSkipReason(c, rules) {
+  const age = cardAgeDays(c.posted);
+  if (age !== null && age > rules.maxAgeDays) return 'too old';
+  if (!rules.titleInclude.test(c.title)) return 'title not target role';
+  if (rules.titleExclude.test(c.title)) return 'title level excluded';
+  if (rules.workplaceDeny.test(c.location)) return 'not remote';
+  if (rules.locationAllow.test(c.location)) return '';
+  if (rules.locationPriority.test(c.location)) return '';
+  if (rules.locationDeny.test(c.location)) return 'location excluded';
+  return '';
+}
+
+/** Rules from the sheet (cached); on failure the cache, else DEFAULT_RULES. sendSheet(body) → Promise<answer>. */
+async function getRules(sendSheet) {
+  try {
+    const res = await sendSheet({ action: 'getRules' });
+    if (res && res.ok && res.rules) {
+      await chrome.storage.local.set({ rulesCache: { at: Date.now(), rules: res.rules, maxAgeDays: res.maxAgeDays } });
+      return compileRules(res.rules, res.maxAgeDays);
+    }
+  } catch (e) { /* fall through to the cache */ }
+  const { rulesCache } = await chrome.storage.local.get('rulesCache');
+  return rulesCache ? compileRules(rulesCache.rules, rulesCache.maxAgeDays) : DEFAULT_RULES;
+}
+
+// ───────────── connecting and versions ─────────────
+
+const EXPECTED_SHEET_VERSION = 2;
+// Where the latest versions are announced (the maintainer changes this if the repository moves).
+const VERSION_URL = 'https://raw.githubusercontent.com/aliisayev008gemini-cloud/parserius/main/version.json';
+const WEB_APP_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/;
+
+/** "PRS1.<base64url JSON {u, t}>" from the sheet's "Connect extension" → { webAppUrl, token }. */
+function parseConnectCode(code) {
+  const bad = () => new Error('That is not a Parserius connect code.');
+  const m = String(code || '').trim().match(/^PRS1\.([A-Za-z0-9_-]+=*)$/);
+  if (!m) throw bad();
+  let data;
+  try {
+    let b = m[1].replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    data = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b), ch => ch.charCodeAt(0))));
+  } catch (e) { throw bad(); }
+  if (!data || !WEB_APP_URL_RE.test(String(data.u)) || typeof data.t !== 'string' || !data.t) throw bad();
+  return { webAppUrl: data.u, token: data.t };
+}
+
+/** Dotted version compare: -1, 0 or 1. */
+function compareVersions(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+// ───────────── LinkedIn searches ─────────────
+
+/** One worldwide, last-week search per role family: [{label, linkedin}] → [{label, url}]. */
+function defaultSearches(families) {
+  return (families || []).map(f => ({
+    label: f.label,
+    url: `https://www.linkedin.com/jobs/search-results/?keywords=${encodeURIComponent(f.linkedin)}&geoId=92000000&f_TPR=r604800`,
+  }));
+}
+
+// The searches the extension shipped with; kept for installs that never changed them.
 const KW = 'devops%20OR%20%22platform%20engineer%22%20OR%20SRE%20OR%20mlops';
-const DEFAULT_SEARCHES = [
+const LEGACY_SEARCHES = [
   { label: 'Cyprus', url: `https://www.linkedin.com/jobs/search-results/?keywords=${KW}&geoId=106774002&f_TPR=r604800` },
   { label: 'Serbia', url: `https://www.linkedin.com/jobs/search-results/?keywords=${KW}&geoId=101855366&f_TPR=r604800` },
   { label: 'EMEA', url: `https://www.linkedin.com/jobs/search-results/?keywords=${KW}&geoId=91000007&f_TPR=r604800` },
@@ -75,11 +172,17 @@ function applyLimits(saved) {
 async function getSettings() {
   const { settings } = await chrome.storage.local.get('settings');
   applyLimits(settings && settings.limits);
+  let searches = (settings && settings.searches && settings.searches.length) ? settings.searches : [];
+  if (!searches.length && settings && settings.webAppUrl) {
+    // an install from before searches were per person: keep the searches it was using
+    searches = LEGACY_SEARCHES;
+    await chrome.storage.local.set({ settings: Object.assign({}, settings, { searches }) });
+  }
   return {
     limits: (settings && settings.limits) || {},
     webAppUrl: (settings && settings.webAppUrl) || '',
     token: (settings && settings.token) || '',
-    searches: (settings && settings.searches && settings.searches.length) ? settings.searches : DEFAULT_SEARCHES,
+    searches,
   };
 }
 

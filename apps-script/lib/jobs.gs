@@ -14,6 +14,39 @@ function normalizeExternal_(j) {
   };
 }
 
+// ───────────── reading jobs (dashboard) ─────────────
+
+const CLOSED_MY_STATUSES = ['applied', 'skip', 'rejected'];
+
+/** A match is "open" until you mark it applied / skip / rejected. */
+function isOpen_(myStatus) {
+  return CLOSED_MY_STATUSES.indexOf(String(myStatus || '').toLowerCase()) === -1;
+}
+
+function isoOf_(v) {
+  return v instanceof Date ? v.toISOString() : String(v == null ? '' : v);
+}
+
+/** All data rows of the Jobs tab (oldest first). */
+function readJobRows_(ctx) {
+  const sh = sheet_(ctx, TABS.JOBS);
+  const last = sh.getLastRow();
+  return last < 2 ? [] : sh.getRange(2, 1, last - 1, COLS.length).getValues();
+}
+
+/** One Jobs row as the dashboard sees it (no description or letter, to keep lists small). */
+function jobView_(v) {
+  const g = k => v[C[k] - 1];
+  return {
+    id: String(g('ID')), source: String(g('Source')), added: isoOf_(g('Added')), posted: isoOf_(g('Posted')),
+    title: String(g('Title')), company: String(g('Company')), location: String(g('Location')),
+    url: String(g('Job URL')), applyType: String(g('Apply type')), status: String(g('AI status')),
+    eligible: String(g('Eligible')), seniority: String(g('Seniority')), roleMatch: String(g('Role match')),
+    blockers: String(g('Blockers')), evidence: String(g('Evidence')), reason: String(g('Reason')),
+    hasLetter: !!String(g('Cover letter') || '').trim(), myStatus: String(g('My status')), notes: String(g('Notes')),
+  };
+}
+
 function addJobs_(ctx, list) {
   const lock = ctx.lock();
   lock.waitLock(30000);

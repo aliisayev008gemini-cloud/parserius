@@ -80,8 +80,18 @@ function processNewJobs(ctx) {
     for (let i = 0; i < statuses.length && todo.length < batch; i++) {
       if (statuses[i][0] === ST.NEW) todo.push(i + 2);
     }
+    const budget = dailyBudget_(s);
     for (const row of todo) {
       if (Date.now() - started > 4.5 * 60 * 1000) break; // Apps Script limit is 6 min
+      const spent = todaysCost_(ctx);
+      if (spent >= budget) {
+        const day = today_(ctx);
+        if (props.getProperty('BUDGET_LOGGED') !== day) {
+          props.setProperty('BUDGET_LOGGED', day);
+          log_(ctx, 'processNewJobs', `Daily AI budget reached ($${spent} of $${budget}). AI resumes tomorrow.`);
+        }
+        break;
+      }
       const v = sh.getRange(row, 1, 1, COLS.length).getValues()[0];
       const job = {
         source: v[C['Source'] - 1], title: v[C['Title'] - 1], company: v[C['Company'] - 1],
@@ -110,6 +120,7 @@ function processNewJobs(ctx) {
     }
     if (todo.length) log_(ctx, 'processNewJobs', `checked ${checked}, matches ${matches}, errors ${errors}, still waiting ${countStatus_(sh, ST.NEW)}`);
   } finally {
+    props.setProperty('LAST_AI', new Date().toISOString());
     props.deleteProperty('BUSY_UNTIL');
   }
 }

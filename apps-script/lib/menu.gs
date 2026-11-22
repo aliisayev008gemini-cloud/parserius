@@ -115,8 +115,9 @@ function testOpenRouter(ctx) {
   const lines = [];
   [['filter_model', s.filter_model], ['letter_model', s.letter_model]].forEach(([name, model]) => {
     try {
-      const out = callLLM_(ctx, key, model, 'You are a test.', 'Reply with exactly: OK', { maxTokens: 300, temperature: 0 });
-      lines.push(`✅ ${name} (${model}): ${out.slice(0, 40)}`);
+      const res = callLLM_(ctx, key, model, 'You are a test.', 'Reply with exactly: OK', { maxTokens: 300, temperature: 0 });
+      recordCost_(ctx, 'test', model, res);
+      lines.push(`✅ ${name} (${model}): ${res.text.slice(0, 40)}`);
     } catch (err) {
       lines.push(`❌ ${name} (${model}): ${String(err.message || err).slice(0, 300)}`);
     }

@@ -55,8 +55,9 @@ reason: one short sentence explaining the verdict.`;
 
 function classify_(job, s, key, ctx) {
   const user = `Source: ${job.source}\nTitle: ${job.title}\nCompany: ${job.company}\nLocation field: ${job.location || '(none)'}\n\nDescription:\n${String(job.description || '(no description)').slice(0, 12000)}`;
-  const text = callLLM_(ctx, key, s.filter_model, buildClassifyPrompt_(s), user, { json: true, maxTokens: 2000, temperature: 0 });
-  const r = parseJson_(text);
+  const res = callLLM_(ctx, key, s.filter_model, buildClassifyPrompt_(s), user, { json: true, maxTokens: 2000, temperature: 0 });
+  recordCost_(ctx, 'classify', s.filter_model, res);
+  const r = parseJson_(res.text);
   const rawEligible = r.eligible != null ? r.eligible : r.azerbaijan_eligible; // older prompt used azerbaijan_eligible
   const out = {
     role_match: r.role_match === true || r.role_match === 'true',
@@ -107,7 +108,9 @@ ${s.signature || 'Your Name'}
 ${s.letter_extra_points ? '- Also: ' + s.letter_extra_points : ''}
 Return only the letter.`;
   const user = `CANDIDATE PROFILE:\n${profile}\n\nJOB:\nTitle: ${job.title}\nCompany: ${job.company}\nLocation: ${job.location}\n\nDescription:\n${String(job.description || '').slice(0, 12000)}`;
-  return callLLM_(ctx, key, s.letter_model, system, user, { maxTokens: 1500, temperature: 0.6 });
+  const res = callLLM_(ctx, key, s.letter_model, system, user, { maxTokens: 1500, temperature: 0.6 });
+  recordCost_(ctx, 'letter', s.letter_model, res);
+  return res.text;
 }
 
 function callLLM_(ctx, key, model, system, user, opts) {
@@ -117,6 +120,7 @@ function callLLM_(ctx, key, model, system, user, opts) {
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     temperature: opts.temperature == null ? 0.3 : opts.temperature,
     max_tokens: opts.maxTokens || 1000,
+    usage: { include: true }, // OpenRouter then returns the cost of the call
   };
   if (opts.json) payload.response_format = { type: 'json_object' };
   const params = {
@@ -136,7 +140,75 @@ function callLLM_(ctx, key, model, system, user, opts) {
     let content = msg && msg.content;
     if (Array.isArray(content)) content = content.map(p => p.text || '').join('');
     if (!content) throw new Error(`Empty answer from ${model} (finish: ${data.choices && data.choices[0] && data.choices[0].finish_reason})`);
-    return String(content).trim();
+    const usage = data.usage || {};
+    return {
+      text: String(content).trim(),
+      cost: typeof usage.cost === 'number' ? usage.cost : estimateCost_(ctx, model, usage),
+      promptTokens: Number(usage.prompt_tokens) || 0,
+      completionTokens: Number(usage.completion_tokens) || 0,
+    };
   }
   throw new Error('OpenRouter: too many retries');
+}
+
+// ───────────────────────────── cost & budget ─────────────────────────────
+
+function today_(ctx) {
+  return Utilities.formatDate(new Date(), ctx.ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd');
+}
+
+/** Cost from token counts × the model's price (USD per token), when OpenRouter didn't return a cost. */
+function estimateCost_(ctx, model, usage) {
+  const day = today_(ctx);
+  let cache = null;
+  try { cache = JSON.parse(ctx.props.getProperty('MODEL_PRICES') || 'null'); } catch (e) { cache = null; }
+  if (!cache || cache.date !== day) {
+    try {
+      const prices = {};
+      (getJson_('https://openrouter.ai/api/v1/models').data || []).forEach(m => {
+        if (m && m.id && m.pricing) prices[m.id] = { prompt: Number(m.pricing.prompt) || 0, completion: Number(m.pricing.completion) || 0 };
+      });
+      cache = { date: day, prices };
+      ctx.props.setProperty('MODEL_PRICES', JSON.stringify(cache));
+    } catch (e) {
+      log_(ctx, 'cost', 'Could not load model prices: ' + String(e.message || e).slice(0, 200));
+      return 0;
+    }
+  }
+  const p = cache.prices[model];
+  if (!p) { log_(ctx, 'cost', `No price for ${model}`); return 0; }
+  return (Number(usage && usage.prompt_tokens) || 0) * p.prompt + (Number(usage && usage.completion_tokens) || 0) * p.completion;
+}
+
+/** One row per AI call in the Cost tab. purpose: classify | letter | test */
+function recordCost_(ctx, purpose, model, res) {
+  try {
+    const sh = getOrCreate_(ctx.ss, TABS.COST);
+    if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, COST_HEADER.length).setValues([COST_HEADER]);
+    const now = new Date();
+    const tz = ctx.ss.getSpreadsheetTimeZone();
+    sh.appendRow([Utilities.formatDate(now, tz, 'yyyy-MM-dd'), Utilities.formatDate(now, tz, 'HH:mm'), model, purpose,
+      res.promptTokens || 0, res.completionTokens || 0, res.cost || 0]);
+    if (sh.getLastRow() > 6001) sh.deleteRows(2, sh.getLastRow() - 5001);
+  } catch (e) { /* cost logging must never break a run */ }
+}
+
+/** USD spent on AI today (spreadsheet timezone). */
+function todaysCost_(ctx) {
+  const sh = ctx.ss.getSheetByName(TABS.COST);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  const tz = ctx.ss.getSpreadsheetTimeZone();
+  const day = today_(ctx);
+  let sum = 0;
+  sh.getRange(2, 1, sh.getLastRow() - 1, COST_HEADER.length).getValues().forEach(r => {
+    const d = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10);
+    if (d === day) sum += Number(r[6]) || 0;
+  });
+  return Math.round(sum * 1e6) / 1e6;
+}
+
+/** The daily AI budget in USD; anything invalid or ≤ 0 means the default 0.50. */
+function dailyBudget_(s) {
+  const b = parseFloat(s.daily_ai_budget_usd);
+  return isNaN(b) || b <= 0 ? 0.5 : b;
 }

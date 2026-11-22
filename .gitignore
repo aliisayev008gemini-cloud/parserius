@@ -10,3 +10,5 @@ secrets*
 saved-pages/
 node_modules/
 .DS_Store
+# extension data backups (contain your token)
+parserius-backup-*.json

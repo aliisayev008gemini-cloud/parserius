@@ -88,6 +88,8 @@ function setup(ctx) {
   const def = ss.getSheetByName('Sheet1') || ss.getSheetByName('Лист1');
   if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
 
+  migrate_(ctx);
+
   ss.setActiveSheet(m);
   ensureToken_(ctx);
   ctx.ui().alert('Setup done.\n\nNext: Job Parser → 2. Set OpenRouter API key.');

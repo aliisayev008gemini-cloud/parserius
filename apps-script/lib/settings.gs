@@ -47,6 +47,61 @@ const DEFAULT_SETTINGS = [
   ['workplace_deny', '', RULE_HELP + ' Location text matching this (On-site / Hybrid) is skipped without AI.'],
 ];
 
+// ───────────── upgrading sheets made before preferences existed ─────────────
+
+/** The regex defaults Parserius shipped with before preferences existed (exact strings). */
+const LEGACY_RULE_DEFAULTS = {
+  title_include: 'devops|dev ops|platform|\\bsre\\b|site reliability|reliability engineer|mlops|ml ops|ml platform|ml infrastructure|infrastructure engineer|cloud engineer|kubernetes',
+  title_exclude: 'senior|\\bsr\\b|\\bsr\\.|staff|principal|\\blead\\b|head of|manager|director|\\bvp\\b|junior|\\bjr\\b|\\bjr\\.|intern|trainee|graduate|architect|sales|recruit|account exec|support specialist',
+  location_deny: '\\b(usa?|u\\.s\\.|united states|us only|canada|north america|latam|latin america|americas|brazil|mexico|india|philippines|australia|new zealand|uk only|japan|singapore)\\b',
+  location_allow: 'worldwide|anywhere|global|emea|azerbaijan',
+  workplace_deny: '\\bon-?site\\b|\\bhybrid\\b|in[- ]office',
+  location_priority: 'cyprus|serbia|limassol|nicosia|larnaca|paphos|belgrade|novi sad',
+  location_maybe: 'europe|\\beu\\b|european|middle east|remote|utc|gmt|\\bcet\\b|\\bcest\\b|\\beet\\b|time ?zone|caucasus|\\bcis\\b',
+  description_allow: 'worldwide|anywhere|\\bemea\\b|azerbaijan',
+};
+
+/** Rule keys whose old default is reproduced by the generated rule, so it can be cleared. */
+const LEGACY_CLEARABLE = ['title_include', 'title_exclude', 'location_allow', 'location_deny', 'location_priority', 'description_allow'];
+
+/** Preferences that reproduce the original user's behaviour; written into sheets that already had jobs. */
+const AUTHOR_PREFS = {
+  candidate_country: 'Azerbaijan', candidate_timezone: 'UTC+4', candidate_years: '2.5', candidate_summary: 'DevOps/MLOps engineer',
+  target_roles: 'devops, sre, ml-eng, platform, cloud-infra', allowed_levels: 'middle, unclear', work_languages: 'English, Russian',
+  excluded_industries: 'gambling, defense', regions_include_me: 'worldwide, EMEA',
+  places_exclude_me: 'USA, US, U.S., United States, US only, Canada, North America, LATAM, Latin America, Americas, Brazil, Mexico, India, Philippines, Australia, New Zealand, UK only, Japan, Singapore',
+  priority_locations: 'Cyprus, Serbia, Limassol, Nicosia, Larnaca, Paphos, Belgrade, Novi Sad', board_keywords: '',
+};
+
+/**
+ * Upgrades a sheet: fills preferences for sheets that already had jobs (keeps their behaviour),
+ * clears regex settings still equal to the old defaults (they become generated), adds the Cost tab.
+ * Safe to run any number of times.
+ */
+function migrate_(ctx) {
+  const ss = ctx.ss;
+  const res = { filledPrefs: false, cleared: [] };
+  const jobs = ss.getSheetByName(TABS.JOBS);
+  const set = ss.getSheetByName(TABS.SETTINGS);
+  if (set && set.getLastRow() > 1) {
+    const rows = set.getRange(2, 1, set.getLastRow() - 1, 2).getValues();
+    const stored = {};
+    rows.forEach(([k, v]) => { if (k) stored[String(k).trim()] = String(v == null ? '' : v).trim(); });
+    if (jobs && jobs.getLastRow() >= 2 && !stored.candidate_country) {
+      saveSettings_(ctx, AUTHOR_PREFS);
+      res.filledPrefs = true;
+    }
+    const clear = {};
+    LEGACY_CLEARABLE.forEach(k => {
+      if (stored[k] && stored[k] === LEGACY_RULE_DEFAULTS[k]) { clear[k] = ''; res.cleared.push(k); }
+    });
+    if (res.cleared.length) saveSettings_(ctx, clear);
+  }
+  const cost = getOrCreate_(ss, TABS.COST);
+  if (cost.getLastRow() === 0) cost.getRange(1, 1, 1, COST_HEADER.length).setValues([COST_HEADER]);
+  return res;
+}
+
 const DEFAULT_PROFILE = `Replace this text with your own CV. The AI uses ONLY what is written here for cover letters.
 
 Your Name — Job title. X years of experience.

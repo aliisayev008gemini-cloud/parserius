@@ -13,7 +13,9 @@
 
 // ───────────────────────────── layout ─────────────────────────────
 
-const TABS = { JOBS: 'Jobs', MATCHES: 'Matches', PROFILE: 'Profile', SETTINGS: 'Settings', LOG: 'Log' };
+const TABS = { JOBS: 'Jobs', MATCHES: 'Matches', PROFILE: 'Profile', SETTINGS: 'Settings', LOG: 'Log', COST: 'Cost' };
+
+const COST_HEADER = ['Date', 'Time', 'Model', 'Purpose', 'Prompt tokens', 'Completion tokens', 'Cost USD'];
 
 const COLS = [
   'ID', 'Source', 'Added', 'Posted', 'Title', 'Company', 'Location', 'Job URL', 'Apply type',

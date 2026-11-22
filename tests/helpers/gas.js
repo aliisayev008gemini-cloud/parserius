@@ -252,4 +252,11 @@ function runAlone(file) {
   new Function(...names, fs.readFileSync(file, 'utf8'))(...names.map(() => chain({})));
 }
 
-module.exports = { loadLib, libFiles, readAllLib, runAlone, ROOT, FakeSheet };
+/** Settings object = the library's DEFAULT_SETTINGS values with `over` on top (like getSettings_). */
+function settingsWith(lib, over) {
+  const out = {};
+  lib.g('DEFAULT_SETTINGS').forEach(r => { out[r[0]] = r[1]; });
+  return Object.assign(out, over || {});
+}
+
+module.exports = { loadLib, libFiles, readAllLib, runAlone, settingsWith, ROOT, FakeSheet };

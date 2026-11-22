@@ -59,6 +59,12 @@ function getSettings_(ctx) {
   return out;
 }
 
+/** "a, b\nc" → ['a', 'b', 'c']. Accepts numbers, null and stray spaces. */
+function listSetting_(v) {
+  if (v == null) return [];
+  return String(v).split(/[,\n]/).map(x => x.trim()).filter(Boolean);
+}
+
 function getProfile_(ctx) {
   const sh = ctx.ss.getSheetByName(TABS.PROFILE);
   const p = sh ? String(sh.getRange('A2').getValue() || '') : '';

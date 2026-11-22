@@ -78,12 +78,13 @@ async function drawStatus() {
   const line = (cls, text) => el('div', null, el('span', { class: 'dot ' + cls }), text);
   const s = await getState();
   const session = s.session ? `LinkedIn: session ${s.session.opened}/${s.session.jobLimit}` : s.autoPending ? 'LinkedIn: break' : 'LinkedIn: idle';
-  bar.replaceChildren(
+  // replaceChildren would show a null as the text "null", so leave out lines that don't apply
+  bar.replaceChildren(...[
     !Dash.ext.webAppUrl ? line('bad', 'Sheet: not connected') : i && i.ok ? line('ok', 'Sheet: connected') : line('bad', 'Sheet: error'),
     line(i && i.schedule ? 'ok' : 'warn', 'Schedule: ' + (i && i.schedule ? 'on' : 'off')),
     i && i.ok ? line(i.costToday >= i.budget ? 'bad' : 'ok', `AI today: ${fmtMoney(i.costToday)} / ${fmtMoney(i.budget)}`) : null,
     line(s.session ? 'ok' : '', session),
-  );
+  ].filter(Boolean));
 }
 
 function sectionCtx() {

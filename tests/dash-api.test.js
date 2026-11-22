@@ -27,3 +27,23 @@ test('api() passes requests through when the sheet code is current', async () =>
   d.g('Dash').compat = { ok: true };
   assert.deepEqual(await d.g('api')('getProfile'), { ok: true, cv: 'hi' });
 });
+
+test('status bar never shows a stray "null" when the sheet is not connected', async () => {
+  const fakeNode = () => ({ children: [], className: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} },
+    appendChild(c) { this.children.push(c); return c; }, setAttribute() {}, addEventListener() {} });
+  const bar = Object.assign(fakeNode(), { replaceChildren(...kids) { this.children = kids; } });
+  const document = {
+    addEventListener() {},
+    getElementById: () => bar,
+    createElement: () => fakeNode(),
+    createTextNode: t => ({ text: t }),
+  };
+  const d = loadExt(['extension/common.js', 'extension/dash/util.js', 'extension/dashboard.js'], {}, {
+    globals: { window: {}, document, location: { hash: '' } },
+  });
+  d.g('Dash').ext = {};
+  d.g('Dash').info = null;
+  await d.g('drawStatus')();
+  assert.ok(bar.children.length >= 3);
+  assert.ok(bar.children.every(c => c && typeof c === 'object'), 'every status line is an element');
+});

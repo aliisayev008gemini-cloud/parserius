@@ -143,8 +143,8 @@ function processNewJobs(ctx) {
         const letter = d.isMatch ? writeLetter_(job, profile, s, key, ctx) : '';
         if (d.isMatch) matches++;
         checked++;
-        out = [d.isMatch ? ST.MATCH : ST.CHECKED, r.eligible, r.seniority, r.role_match ? 'yes' : 'no',
-          d.blockers, safe_(r.positive_evidence), safe_(r.reason), safe_(letter)];
+        out = [d.isMatch ? ST.MATCH : ST.CHECKED, d.eligible, r.seniority, r.role_match ? 'yes' : 'no',
+          d.blockers, safe_(d.evidence), safe_(r.reason), safe_(letter)];
       } catch (err) {
         errors++;
         out = [ST.ERROR, '', '', '', '', '', safe_(String(err.message || err).slice(0, 500)), ''];
@@ -196,7 +196,7 @@ function reapplyRulesCore_(ctx) {
     let reason = v[C['Reason'] - 1];
     if ([ST.NEW, ST.CHECKED, ST.MATCH].indexOf(st) !== -1 && !v[C['My status'] - 1]) {
       const pre = prefilter_({
-        title: v[C['Title'] - 1], location: v[C['Location'] - 1],
+        source: v[C['Source'] - 1], title: v[C['Title'] - 1], location: v[C['Location'] - 1],
         description: v[C['Description'] - 1], posted: v[C['Posted'] - 1],
       }, rules, s);
       if (pre) { st = ST.SKIPPED; reason = pre; changed++; }

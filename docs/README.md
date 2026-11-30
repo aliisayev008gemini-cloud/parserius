@@ -13,12 +13,13 @@
 
 **In one paragraph:**
 
-- Parserius collects remote jobs from four job boards and, optionally, LinkedIn into your own
-  Google Sheet.
+- Parserius collects jobs from six job boards, the career boards of companies you list, and,
+  optionally, LinkedIn into your own Google Sheet.
 - Free regex rules generated from your preferences drop clear mismatches.
 - A cheap AI model then checks the rest against your country, roles, levels, languages and
   industries. It only says "match" when the posting explicitly lets someone from your country apply,
-  and it must quote the sentence that proves it.
+  and it must quote the sentence that proves it. If you list countries you want to move to, on-site
+  and hybrid jobs there count too, as long as the posting doesn't refuse visa sponsorship.
 - Matches get a cover letter written from your CV.
 - A Chrome extension dashboard controls everything.
 - Each person runs their own copy, with their own key and a daily spending cap.

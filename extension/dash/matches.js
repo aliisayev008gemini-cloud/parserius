@@ -83,7 +83,9 @@ function matchCard(job, ctx, onGone) {
   card.append(
     el('div', { class: 'title' }, job.title, ' · ', job.company, ' ', status),
     el('div', { class: 'meta' }, [job.location, fmtAgo(job.added), job.source].filter(Boolean).join(' · ')),
-    job.evidence ? el('div', { class: 'quote' }, '“', job.evidence, '”') : null,
+    job.eligible === 'relocate'
+      ? el('div', { class: 'quote' }, '✈ Relocation: ', job.evidence || '')
+      : job.evidence ? el('div', { class: 'quote' }, '“', job.evidence, '”') : null,
     el('div', { class: 'row' },
       link ? el('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, el('button', null, 'Open job')) : null,
       el('button', { onclick: toggleLetter }, job.hasLetter ? 'Letter' : 'Letter (empty)'),

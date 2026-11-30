@@ -2,12 +2,16 @@
 
 const PREF_KEYS = ['candidate_country', 'candidate_timezone', 'candidate_years', 'candidate_summary', 'target_roles',
   'allowed_levels', 'work_languages', 'excluded_industries', 'regions_include_me', 'places_exclude_me',
-  'priority_locations', 'board_keywords'];
+  'priority_locations', 'board_keywords', 'relocation_countries', 'needs_visa_sponsorship', 'visa_not_mentioned_ok',
+  'company_boards'];
 
 const RULE_KEYS = ['title_include', 'title_exclude', 'location_allow', 'location_deny', 'location_priority',
-  'location_maybe', 'description_allow', 'workplace_deny'];
+  'location_maybe', 'description_allow', 'workplace_deny', 'location_relocate'];
 
 const PREFS_MISSING_MSG = 'Finish your preferences in the dashboard (country and roles).';
+
+const SOURCES_DEFAULT = 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Adzuna,CompanyBoards';
+const SOURCES_DEFAULT_V1 = 'Remotive,RemoteOK,WeWorkRemotely,Himalayas';
 
 const RULE_HELP = 'Empty = generated from your preferences. Fill in to override (regex).';
 
@@ -25,6 +29,10 @@ const DEFAULT_SETTINGS = [
   ['places_exclude_me', '', 'Locations that never include you, e.g. USA, Canada, India.'],
   ['priority_locations', '', 'Places whose jobs are always checked by the AI, e.g. cities you would like.'],
   ['board_keywords', '', 'Extra search words for the job boards.'],
+  ['relocation_countries', '', 'Countries you want to move to for work, e.g. Spain. On-site, hybrid and remote jobs located there go to the AI, which checks visa sponsorship.'],
+  ['needs_visa_sponsorship', 'yes', 'yes = you need the employer to sponsor a work permit in those countries (jobs that refuse sponsorship are not matches). no = you can already work there.'],
+  ['visa_not_mentioned_ok', 'yes', 'yes = a job in a relocation country that says nothing about visas can still be a match (marked "visa not mentioned"). no = only jobs that offer sponsorship or relocation.'],
+  ['company_boards', '', 'Company career boards to watch, comma-separated: greenhouse:slug, lever:slug, ashby:slug, or the board URL (e.g. https://jobs.ashbyhq.com/acme).'],
   // AI, letters, sources
   ['filter_model', 'google/gemini-2.5-flash', 'Cheap model that screens every job. Any model ID from openrouter.ai/models.'],
   ['letter_model', 'anthropic/claude-sonnet-4.5', 'Stronger model, used only for matches (cover letters).'],
@@ -34,7 +42,7 @@ const DEFAULT_SETTINGS = [
   ['signature', 'Your Name', 'Name under the letter. Add links on new lines if you want (LinkedIn, GitHub).'],
   ['daily_ai_budget_usd', '0.50', 'AI stops for the day once this much (USD) was spent today.'],
   ['max_age_days', '7', 'Jobs posted longer ago than this are skipped without AI. Jobs without a date are kept.'],
-  ['sources_enabled', 'Remotive,RemoteOK,WeWorkRemotely,Himalayas', 'Job boards to fetch every 6 hours. Remove a name to disable it.'],
+  ['sources_enabled', SOURCES_DEFAULT, 'Job boards to fetch every 6 hours. Remove a name to disable it. Adzuna needs a free key (dashboard → Connection).'],
   ['description_max_chars', '15000', 'Longer descriptions are cut (saves AI cost and sheet space).'],
   // free rules: generated from your preferences unless you fill them in
   ['title_include', '', RULE_HELP + ' A title must match this, or the job is skipped without AI.'],
@@ -45,6 +53,7 @@ const DEFAULT_SETTINGS = [
   ['location_maybe', '', RULE_HELP + ' A location matching this goes to the AI unless location_deny matches.'],
   ['description_allow', '', RULE_HELP + ' Any other location goes to the AI only if the description matches this.'],
   ['workplace_deny', '', RULE_HELP + ' Location text matching this (On-site / Hybrid) is skipped without AI.'],
+  ['location_relocate', '', RULE_HELP + ' A location matching this (a relocation country or its cities) always goes to the AI, even on-site or hybrid.'],
 ];
 
 // ───────────── upgrading sheets made before preferences existed ─────────────
@@ -80,7 +89,7 @@ const AUTHOR_PREFS = {
  */
 function migrate_(ctx) {
   const ss = ctx.ss;
-  const res = { filledPrefs: false, cleared: [] };
+  const res = { filledPrefs: false, cleared: [], sourcesAdded: false };
   const jobs = ss.getSheetByName(TABS.JOBS);
   const set = ss.getSheetByName(TABS.SETTINGS);
   if (set && set.getLastRow() > 1) {
@@ -103,6 +112,14 @@ function migrate_(ctx) {
       if (stored[k] && stored[k] === LEGACY_RULE_DEFAULTS[k]) { clear[k] = ''; res.cleared.push(k); }
     });
     if (res.cleared.length) saveSettings_(ctx, clear);
+    // New job sources: a sheet that still has the old default list gets the new one (once).
+    if (!ctx.props.getProperty('SOURCES_SCHEMA')) {
+      if (String(stored.sources_enabled || '').replace(/\s+/g, '') === SOURCES_DEFAULT_V1) {
+        saveSettings_(ctx, { sources_enabled: SOURCES_DEFAULT });
+        res.sourcesAdded = true;
+      }
+      ctx.props.setProperty('SOURCES_SCHEMA', '3');
+    }
   }
   const cost = getOrCreate_(ss, TABS.COST);
   if (cost.getLastRow() === 0) cost.getRange(1, 1, 1, COST_HEADER.length).setValues([COST_HEADER]);

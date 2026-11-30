@@ -6,9 +6,10 @@ const { GEORGIA, PM_DE } = require('./fixtures/jobs');
 
 const PREF_KEYS = ['candidate_country', 'candidate_timezone', 'candidate_years', 'candidate_summary', 'target_roles',
   'allowed_levels', 'work_languages', 'excluded_industries', 'regions_include_me', 'places_exclude_me',
-  'priority_locations', 'board_keywords'];
+  'priority_locations', 'board_keywords', 'relocation_countries', 'needs_visa_sponsorship', 'visa_not_mentioned_ok',
+  'company_boards'];
 const RULE_KEYS = ['title_include', 'title_exclude', 'location_allow', 'location_deny', 'location_priority',
-  'location_maybe', 'description_allow', 'workplace_deny'];
+  'location_maybe', 'description_allow', 'workplace_deny', 'location_relocate'];
 
 test('PREF_KEYS and RULE_KEYS are as specified', () => {
   const { g } = loadLib();

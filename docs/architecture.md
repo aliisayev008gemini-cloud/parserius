@@ -18,7 +18,7 @@ and why the code is shaped the way it is.
                 ┌──────────────────────── Google (the person's own account) ───────────────────────────────┐
                 │  Apps Script web app (doPost / doGet)  ──▶  lib/*.gs  ──▶  Google Sheet tabs             │
                 │  Time triggers: processNewJobs (15 min), fetchBoards (6 h), runOnce (on demand)          │
-                │      fetchBoards ──▶ Remotive, RemoteOK, We Work Remotely, Himalayas (public APIs/RSS)   │
+                │      fetchBoards ──▶ Remotive, RemoteOK, WWR, Himalayas, Jobicy, Adzuna, company boards  │
                 │      processNewJobs ──▶ OpenRouter (AI screening + cover letters)                        │
                 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -49,13 +49,18 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
 
 1. **Collect.**
    - `fetchBoards` runs every 6 hours. It builds search queries from the person's roles
-     (`boardQueries_`, at most 4 per board) and fetches the four job boards.
+     (`boardQueries_`, at most 4 per board) and fetches the job boards: Remotive, RemoteOK, We Work
+     Remotely, Himalayas, Jobicy (remote, by country), Adzuna (local job sites in the relocation
+     countries; optional free key) and the company career boards listed in `company_boards`
+     (Greenhouse, Lever and Ashby public APIs; only titles matching your roles are kept, up to 25
+     boards per run).
    - The extension adds LinkedIn jobs one at a time with the `add` action.
 2. **De-duplicate.** The job ID (`li:123`, `remotive:456`, …) must be new. The extension also asks
    the sheet (`check`) which cards are already known by ID or by `company|title`, so it doesn't
    open them.
 3. **Free rules** (`prefilter_` in `rules.gs`). Regexes generated from the preferences:
-   age → title must be one of your roles → title level/type not excluded → not on-site/hybrid →
+   age (not for company boards, whose jobs stay listed while open) → title must be one of your roles →
+   title level/type not excluded → **in a relocation country? then it goes to the AI** → not on-site/hybrid →
    location allowed / priority / denied / "maybe" → description mentions somewhere you qualify.
    A job that fails gets `SKIPPED`, and its description isn't stored, which keeps the sheet small.
 4. **AI screening** (`processNewJobs`). This runs every 15 minutes, takes up to `batch_size` NEW rows,
@@ -63,8 +68,11 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
    1. The free rules run again, so rule changes also apply to jobs still waiting.
    2. `classify_` sends the job and a prompt built from the preferences (`buildClassifyPrompt_`) to
       `filter_model`. The answer is JSON.
-   3. `decideMatch_` decides. MATCH requires all of these: eligible = yes with a quote, role match,
-      an allowed level, no excluded industry, and no required language the person doesn't speak.
+   3. `decideMatch_` decides. MATCH requires all of these: eligible (remote from the person's country
+      with a quote, **or** a job in a relocation country whose visa answer is acceptable: `offered`, or
+      `not_mentioned` when `visa_not_mentioned_ok`, or anything when `needs_visa_sponsorship` is no),
+      role match, an allowed level, no excluded industry, and no required language the person doesn't
+      speak. The **Eligible** column says `yes` (remote), `relocate` or `no`.
    4. For a MATCH, `writeLetter_` asks `letter_model` for a cover letter, using only the CV
       (Profile tab).
 5. **Budget.** Every AI call adds a row to the **Cost** tab (OpenRouter returns the exact cost; if
@@ -84,9 +92,10 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
 | Activity | Sheet → **Log** tab | One row per run or event. |
 | AI spend | Sheet → **Cost** tab | One row per AI call. Kept to about 5 000–6 000 rows. |
 | OpenRouter key | Script properties `OPENROUTER_KEY` | Write-only from the dashboard. Never sent back. |
+| Adzuna key (optional) | Script properties `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Write-only (`setSourceKeys`). Never logged: Adzuna errors don't include the URL. |
 | Extension token | Script properties `EXT_TOKEN` | Every request must carry it. |
 | Web app URL | Script properties `WEB_APP_URL` | Only remembered. The connect code always uses the URL the person pastes. |
-| Run state | Script properties `LAST_FETCH`, `LAST_AI`, `SOURCE_HEALTH`, `BUSY_UNTIL`, `RUN_ONCE`, `BUDGET_LOGGED`, `MODEL_PRICES`, `SHEET_ID`, `PREFS_SCHEMA` | |
+| Run state | Script properties `LAST_FETCH`, `LAST_AI`, `SOURCE_HEALTH`, `BUSY_UNTIL`, `RUN_ONCE`, `BUDGET_LOGGED`, `MODEL_PRICES`, `SHEET_ID`, `PREFS_SCHEMA`, `SOURCES_SCHEMA` | |
 | Web app URL + token (copy) | Chrome `storage.local` → `settings` | Set by the connect code. |
 | LinkedIn searches and limits | Chrome `storage.local` → `settings.searches`, `settings.limits` | |
 | LinkedIn session state | Chrome `storage.local` → `state` | Counters per day, cooldown, current session. |
@@ -99,10 +108,10 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
 |---|---|
 | `core.gs` | Tab names, the Jobs column layout (`COLS`, `C`), AI statuses (`ST`), `ctx` handling (`defaultCtx_`, `resolveCtx_`, `claimSheet_`), small helpers (`log_`, `safe_`, `getJson_`, `htmlToText_`, …). |
 | `settings.gs` | `DEFAULT_SETTINGS` (every setting, its default and help text), `PREF_KEYS`, `RULE_KEYS`, reading and writing Settings and Profile, the upgrade from the first version (`migrate_`). |
-| `roles.gs` | `ROLE_CATALOG`: 26 role families (title words, exclusions, job-board keywords and categories, LinkedIn query). `LEVEL_WORDS`, `ALWAYS_EXCLUDE_WORDS`, `selectedRoles_`. |
-| `rules.gs` | The free rules: `generateRules_` (from preferences), `effectiveRules_` (a filled-in override wins if it's a valid regex), `prefilter_`. |
+| `roles.gs` | `ROLE_CATALOG`: 27 role families (title words, exclusions, job-board keywords and categories, LinkedIn query). `LEVEL_WORDS`, `ALWAYS_EXCLUDE_WORDS`, `selectedRoles_`. |
+| `rules.gs` | The free rules: `COUNTRY_PLACES` (cities and regions per relocation country; Spain today), `generateRules_` (from preferences), `effectiveRules_` (a filled-in override wins if it's a valid regex), `prefilter_`. |
 | `ai.gs` | `buildClassifyPrompt_`, `classify_`, `decideMatch_`, `writeLetter_`, `callLLM_` (OpenRouter, 3 tries on 429/5xx), cost and budget. |
-| `boards.gs` | `boardQueries_` and the four fetchers. `fetchBoards` records the health of each source. |
+| `boards.gs` | `boardQueries_`, `parseCompanyBoards_` and the fetchers (seven sources). `fetchBoards` records the health of each source. |
 | `jobs.gs` | Adding jobs (`addJobs_`, lock-protected), `processNewJobs`, `retryErrors`, `reapplyRules`, the dashboard's job views. |
 | `api.gs` | The web app: `doPost` routes `{token, action, …}` to the `ACTIONS` map. `doGet` is a health check. `CODE_VERSION`. See [api.md](api.md). |
 | `menu.gs` | The **Job Parser** sheet menu, `setup`, key and model test, schedule (triggers), "run now", **Connect extension**. |

@@ -75,6 +75,27 @@ window.Sections.connection = {
         } }, 'Test models')),
       results));
 
+    // ── Adzuna key (optional job source) ──
+    const azId = el('input', { placeholder: 'Application ID', autocomplete: 'off' });
+    const azKey = el('input', { type: 'password', placeholder: 'Application key', autocomplete: 'off' });
+    const azMsg = el('div', { class: 'muted' }, 'Adzuna: ' + (info.adzunaSet ? 'key set.' : 'no key.') +
+      ' Optional. Adzuna gathers jobs from local job sites in your relocation countries (e.g. Spain). Get a free key at developer.adzuna.com.');
+    const saveAdzuna = async (adzunaAppId, adzunaAppKey) => {
+      const r = await ctx.api('setSourceKeys', { adzunaAppId, adzunaAppKey });
+      azId.value = ''; azKey.value = '';
+      if (!r.ok) { ctx.toast(r.error, 'bad'); return; }
+      ctx.toast(r.adzunaSet ? 'Adzuna key saved.' : 'Adzuna key removed.');
+      azMsg.textContent = 'Adzuna: ' + (r.adzunaSet ? 'key set.' : 'no key.') + ' It is stored in your sheet\'s private settings and never shown again.';
+      await ctx.refreshInfo();
+    };
+    root.appendChild(el('div', { class: 'card' },
+      el('h2', null, 'Adzuna key (optional)'),
+      azMsg,
+      el('div', { class: 'grid2' }, el('div', null, el('label', null, 'Application ID'), azId), el('div', null, el('label', null, 'Application key'), azKey)),
+      el('div', { class: 'row' },
+        el('button', { class: 'primary', onclick: () => saveAdzuna(azId.value, azKey.value) }, 'Save Adzuna key'),
+        el('button', { onclick: () => { if (confirm('Remove the Adzuna key?')) saveAdzuna('', ''); } }, 'Remove'))));
+
     // ── schedule ──
     root.appendChild(el('div', { class: 'card' },
       el('h2', null, 'Schedule'),

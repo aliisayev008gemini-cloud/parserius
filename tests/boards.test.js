@@ -6,12 +6,16 @@ const { GEORGIA, AUTHOR } = require('./fixtures/jobs');
 
 test('author queries reproduce today', () => {
   const lib = loadLib();
-  assert.deepEqual(lib.g('boardQueries_')(settingsWith(lib, AUTHOR)), {
+  const q = lib.g('boardQueries_')(settingsWith(lib, AUTHOR));
+  assert.deepEqual({ remotive: q.remotive, remoteok: q.remoteok, wwr: q.wwr, himalayas: q.himalayas }, {
     remotive: [{ category: 'devops' }, { search: 'mlops' }],
     remoteok: ['devops', 'sre', 'mlops', 'platform-engineer'],
     wwr: ['remote-devops-sysadmin-jobs'],
     himalayas: ['devops', 'sre', 'mlops', 'platform engineer'],
   });
+  // no relocation countries: Adzuna has nothing to search, Jobicy searches where the person lives
+  assert.deepEqual(q.adzuna, []);
+  assert.deepEqual(q.jobicy[0], { geo: 'azerbaijan', tag: 'devops' });
 });
 
 test('free roles and board_keywords are searched', () => {

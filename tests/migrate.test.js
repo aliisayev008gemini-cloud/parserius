@@ -60,7 +60,7 @@ test('fresh sheet stays empty and guarded', () => {
 test('setup twice is a no-op the second time', () => {
   const lib = loadLib({ sheets: oldSheets() });
   lib.call('setup');
-  assert.deepEqual(lib.g('migrate_')(lib.ctx), { filledPrefs: false, cleared: [] });
+  assert.deepEqual(lib.g('migrate_')(lib.ctx), { filledPrefs: false, cleared: [], sourcesAdded: false });
 });
 
 test('first migration reports what it did', () => {

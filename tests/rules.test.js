@@ -9,10 +9,10 @@ const prefs = over => settingsWith(lib, over);
 const rx = s => new RegExp(s, 'i');
 
 const IDS = ['backend', 'frontend', 'fullstack', 'mobile', 'embedded', 'game', 'devops', 'platform', 'sre', 'cloud-infra',
-  'security', 'data-eng', 'data-science', 'ml-eng', 'data-analyst', 'qa', 'product-management', 'design', 'support',
+  'security', 'data-eng', 'data-science', 'ml-eng', 'ai-eng', 'data-analyst', 'qa', 'product-management', 'design', 'support',
   'sales', 'marketing', 'project-management', 'hr', 'finance', 'tech-writing', 'it-support'];
 
-test('catalog ids are the 26 pinned ids in order', () => {
+test('catalog ids are the 27 pinned ids in order', () => {
   assert.deepEqual(g('ROLE_CATALOG').map(f => f.id), IDS);
 });
 

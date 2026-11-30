@@ -18,12 +18,54 @@ function boardQueries_(s) {
   const searchWords = uniq([].concat(...roles.families.filter(f => !f.remotive.length).map(f => f.keywords)).concat(extra));
   const remotive = categories.map(c => ({ category: c })).concat(searchWords.map(w => ({ search: w })));
 
+  // countries to search in: where you want to move first, then where you live
+  const reloc = listSetting_(s.relocation_countries);
+  const geos = uniq(reloc.concat(listSetting_(s.candidate_country)).map(c => c.toLowerCase().trim().replace(/\s+/g, '-')));
+  const jobicy = [];
+  keywords.forEach(k => { if (geos.length) geos.forEach(g => jobicy.push({ geo: g, tag: k })); else jobicy.push({ tag: k }); });
+  const adzunaCountries = uniq(reloc.map(c => ADZUNA_COUNTRIES[c.toLowerCase().trim()]).filter(Boolean));
+  const adzuna = [];
+  keywords.forEach(k => adzunaCountries.forEach(c => adzuna.push({ country: c, what: k })));
+
   return {
     remotive: remotive.slice(0, MAX_QUERIES_PER_BOARD),
     remoteok: uniq(keywords.map(k => k.toLowerCase().trim().replace(/\s+/g, '-'))).slice(0, MAX_QUERIES_PER_BOARD),
     wwr: uniq([].concat(...roles.families.map(f => f.wwr))).slice(0, MAX_QUERIES_PER_BOARD),
     himalayas: keywords.slice(0, MAX_QUERIES_PER_BOARD),
+    jobicy: jobicy.slice(0, MAX_QUERIES_PER_BOARD),
+    adzuna: adzuna.slice(0, MAX_QUERIES_PER_BOARD),
+    companies: parseCompanyBoards_(s.company_boards).boards.slice(0, MAX_COMPANY_BOARDS),
   };
+}
+
+/** Adzuna's country codes (api.adzuna.com/v1/api/jobs/{code}/…), by lower-case country name. */
+const ADZUNA_COUNTRIES = {
+  spain: 'es', 'españa': 'es', 'united kingdom': 'gb', uk: 'gb', 'great britain': 'gb', germany: 'de', france: 'fr',
+  italy: 'it', netherlands: 'nl', poland: 'pl', austria: 'at', belgium: 'be', switzerland: 'ch', 'united states': 'us',
+  usa: 'us', canada: 'ca', australia: 'au', 'new zealand': 'nz', brazil: 'br', mexico: 'mx', india: 'in',
+  singapore: 'sg', 'south africa': 'za',
+};
+
+const MAX_COMPANY_BOARDS = 25; // one request each per run
+
+/**
+ * "greenhouse:acme, lever:foo, ashby:bar, https://jobs.ashbyhq.com/baz" → {boards: [{ats, slug, eu}], invalid: [text]}.
+ * Board URLs from Greenhouse (boards / job-boards / job-boards.eu), Lever (jobs / jobs.eu) and Ashby are understood.
+ */
+function parseCompanyBoards_(v) {
+  const boards = [], invalid = [];
+  listSetting_(v).forEach(item => {
+    let m, b = null;
+    if ((m = item.match(/^(?:greenhouse|gh)\s*:\s*([\w.-]+)$/i))) b = { ats: 'greenhouse', slug: m[1] };
+    else if ((m = item.match(/^lever(-eu)?\s*:\s*([\w.-]+)$/i))) b = { ats: 'lever', slug: m[2], eu: !!m[1] };
+    else if ((m = item.match(/^ashby\s*:\s*([^/?#\s][^/?#]*)$/i))) b = { ats: 'ashby', slug: m[1].trim() };
+    else if ((m = item.match(/greenhouse\.io\/(?:embed\/job_board\?for=)?([\w.-]+)/i))) b = { ats: 'greenhouse', slug: m[1] };
+    else if ((m = item.match(/jobs\.(eu\.)?lever\.co\/([\w.-]+)/i))) b = { ats: 'lever', slug: m[2], eu: !!m[1] };
+    else if ((m = item.match(/jobs\.ashbyhq\.com\/([^/?#]+)/i))) b = { ats: 'ashby', slug: decodeURIComponent(m[1]) };
+    if (!b) { invalid.push(item); return; }
+    if (!boards.some(x => x.ats === b.ats && x.slug.toLowerCase() === b.slug.toLowerCase())) boards.push(b);
+  });
+  return { boards, invalid };
 }
 
 function fetchBoards(ctx) {
@@ -32,19 +74,29 @@ function fetchBoards(ctx) {
   if (!preferencesComplete_(s)) { log_(ctx, 'fetchBoards', PREFS_MISSING_MSG); return; }
   const enabled = String(s.sources_enabled || '').toLowerCase();
   const q = boardQueries_(s);
+  const titleRe = re_(effectiveRules_(s).title_include);
+  const adzunaId = ctx.props.getProperty('ADZUNA_APP_ID'), adzunaKey = ctx.props.getProperty('ADZUNA_APP_KEY');
+  const invalidBoards = parseCompanyBoards_(s.company_boards).invalid;
   const sources = [
     ['Remotive', fetchRemotive_, q.remotive], ['RemoteOK', fetchRemoteOK_, q.remoteok],
     ['WeWorkRemotely', fetchWWR_, q.wwr], ['Himalayas', fetchHimalayas_, q.himalayas],
+    ['Jobicy', fetchJobicy_, q.jobicy],
+    ['Adzuna', qs => fetchAdzuna_(qs, adzunaId, adzunaKey, Number(s.max_age_days) || 7), q.adzuna,
+      !(adzunaId && adzunaKey) && 'no key (optional: add a free Adzuna key in Connection)'],
+    ['CompanyBoards', qs => fetchCompanyBoards_(qs, t => titleRe.test(String(t || ''))), q.companies],
   ];
   const all = [], summary = [], health = {};
-  sources.forEach(([name, fn, queries]) => {
+  sources.forEach(([name, fn, queries, unavailable]) => {
     if (enabled.indexOf(name.toLowerCase()) === -1) return;
+    if (unavailable) { health[name] = unavailable; return; }
     if (!queries.length) { health[name] = 'no matching queries'; return; }
     try {
-      const jobs = fn(queries);
+      const res = fn(queries);
+      const jobs = Array.isArray(res) ? res : res.jobs;
+      const note = Array.isArray(res) ? '' : res.note;
       all.push(...jobs);
-      summary.push(`${name}: ${jobs.length}`);
-      health[name] = 'ok';
+      summary.push(`${name}: ${jobs.length}${note ? ' (' + note + ')' : ''}`);
+      health[name] = note ? 'ok, ' + note : 'ok';
     } catch (err) {
       const msg = String(err.message || err);
       summary.push(`${name}: ERROR ${msg.slice(0, 200)}`);
@@ -55,6 +107,7 @@ function fetchBoards(ctx) {
   ctx.props.setProperty('LAST_FETCH', new Date().toISOString());
   const res = addJobs_(ctx, all);
   log_(ctx, 'fetchBoards', `${summary.join(' | ') || 'no sources'} → new ${res.added} (pre-skipped ${res.skipped}, sent to AI ${res.added - res.skipped}), already known ${res.dupes}`);
+  if (invalidBoards.length) log_(ctx, 'fetchBoards', 'company_boards entries not understood: ' + invalidBoards.join(', ').slice(0, 300));
 }
 
 /** queries: [{category}] / [{search}]. Remotive asks for light use (max ~4 runs a day). */
@@ -142,4 +195,118 @@ function fetchHimalayas_(queries) {
       description: htmlToText_(j.description || j.excerpt || ''),
     };
   });
+}
+
+/** Remote jobs from jobicy.com, by country (geo) and search word (tag). An unknown geo fails only its own query. */
+function fetchJobicy_(queries) {
+  const out = [];
+  let failures = 0, lastErr = '';
+  queries.forEach((q, i) => {
+    if (i) Utilities.sleep(1000);
+    const u = 'https://jobicy.com/api/jobs?count=50' + (q.geo ? '&geo=' + encodeURIComponent(q.geo) : '') + '&tag=' + encodeURIComponent(q.tag);
+    let d;
+    try { d = getJson_(u); } catch (e) { failures++; lastErr = String(e.message || e); return; }
+    (d.jobs || []).forEach(j => out.push({
+      id: 'jobicy:' + j.id, source: 'Jobicy', title: htmlToText_(j.jobTitle || ''), company: htmlToText_(j.companyName || ''),
+      location: 'Remote (' + htmlToText_(j.jobGeo || 'location not listed') + ')', url: j.url, applyType: 'external',
+      posted: String(j.pubDate || '').slice(0, 10), description: htmlToText_(j.jobDescription || j.jobExcerpt || ''),
+    }));
+  });
+  if (failures && failures === queries.length) throw new Error(lastErr);
+  return failures ? { jobs: out, note: `${failures} of ${queries.length} searches failed` } : out;
+}
+
+/**
+ * Jobs from adzuna.com (an aggregator of local job sites) in your relocation countries. Needs a free key
+ * (developer.adzuna.com). Descriptions are short snippets. Errors never include the URL, because it holds the key.
+ */
+function fetchAdzuna_(queries, appId, appKey, maxAgeDays) {
+  const countryName = {};
+  Object.keys(ADZUNA_COUNTRIES).forEach(n => { if (!countryName[ADZUNA_COUNTRIES[n]]) countryName[ADZUNA_COUNTRIES[n]] = n.replace(/\b\w/g, c => c.toUpperCase()); });
+  const out = [];
+  queries.forEach((q, i) => {
+    if (i) Utilities.sleep(1000);
+    const u = `https://api.adzuna.com/v1/api/jobs/${q.country}/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}` +
+      `&results_per_page=50&what=${encodeURIComponent(q.what)}&max_days_old=${maxAgeDays}&sort_by=date&content-type=application/json`;
+    const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, headers: { Accept: 'application/json' } });
+    const code = r.getResponseCode();
+    if (code !== 200) throw new Error(`HTTP ${code} for ${q.country} "${q.what}"${code === 401 || code === 403 ? ' (check the Adzuna key)' : ''}`);
+    const country = countryName[q.country] || q.country.toUpperCase();
+    (JSON.parse(r.getContentText()).results || []).forEach(j => {
+      const where = String((j.location && j.location.display_name) || '');
+      out.push({
+        id: 'adzuna:' + j.id, source: 'Adzuna', title: htmlToText_(j.title || ''),
+        company: htmlToText_((j.company && j.company.display_name) || ''),
+        location: where.toLowerCase().indexOf(country.toLowerCase()) === -1 ? (where ? where + ', ' : '') + country : where,
+        url: j.redirect_url || '', applyType: 'external', posted: String(j.created || '').slice(0, 10),
+        description: htmlToText_(j.description || '') + '\n\n(Short snippet from Adzuna; the full posting is at the link.)',
+      });
+    });
+  });
+  return out;
+}
+
+/**
+ * Every open job on the listed company career boards (Greenhouse, Lever, Ashby public APIs, no key).
+ * Only titles that pass keepTitle are returned, so a big company doesn't fill the sheet with other roles.
+ */
+function fetchCompanyBoards_(boards, keepTitle) {
+  const out = [], failed = [];
+  const nice = slug => String(slug).replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const workplace = w => {
+    const t = String(w || '').toLowerCase().replace(/[\s_-]/g, '');
+    return t === 'onsite' ? 'on-site' : t === 'hybrid' ? 'hybrid' : t === 'remote' ? 'remote' : '';
+  };
+  const date = v => {
+    const d = typeof v === 'number' ? new Date(v) : new Date(String(v || ''));
+    return isNaN(d) ? '' : Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+  };
+  boards.forEach((b, i) => {
+    if (i) Utilities.sleep(500);
+    try {
+      if (b.ats === 'greenhouse') {
+        const d = getJson_(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(b.slug)}/jobs?content=true`);
+        (d.jobs || []).forEach(j => {
+          if (!keepTitle(j.title)) return;
+          out.push({
+            id: `gh:${b.slug}:${j.id}`, source: 'Greenhouse', title: j.title, company: j.company_name || nice(b.slug),
+            location: String((j.location && j.location.name) || ''), url: j.absolute_url || '', applyType: 'external',
+            posted: date(j.first_published || j.updated_at),
+            description: htmlToText_(htmlToText_(j.content || '')), // Greenhouse sends HTML-escaped HTML
+          });
+        });
+      } else if (b.ats === 'lever') {
+        const d = getJson_(`https://api.${b.eu ? 'eu.' : ''}lever.co/v0/postings/${encodeURIComponent(b.slug)}?mode=json`);
+        (Array.isArray(d) ? d : []).forEach(j => {
+          if (!keepTitle(j.text)) return;
+          const cat = j.categories || {};
+          const locs = Array.isArray(cat.allLocations) && cat.allLocations.length ? cat.allLocations : [cat.location].filter(Boolean);
+          const wp = workplace(j.workplaceType);
+          const lists = (j.lists || []).map(l => `${l.text || ''}\n${htmlToText_(l.content || '')}`).join('\n\n');
+          out.push({
+            id: `lever:${b.slug}:${j.id}`, source: 'Lever', title: j.text, company: nice(b.slug),
+            location: locs.join(' / ') + (wp ? ` (${wp})` : ''), url: j.hostedUrl || '', applyType: 'external',
+            posted: date(j.createdAt),
+            description: [j.descriptionPlain || htmlToText_(j.description || ''), lists, j.additionalPlain || ''].filter(Boolean).join('\n\n'),
+          });
+        });
+      } else if (b.ats === 'ashby') {
+        const d = getJson_(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(b.slug)}`);
+        (d.jobs || []).forEach(j => {
+          if (j.isListed === false || !keepTitle(j.title)) return;
+          const locs = [j.location].concat((j.secondaryLocations || []).map(x => x && x.location)).filter(Boolean);
+          const wp = workplace(j.workplaceType) || (j.isRemote ? 'remote' : '');
+          out.push({
+            id: `ashby:${b.slug}:${j.id}`, source: 'Ashby', title: j.title, company: nice(b.slug),
+            location: locs.join(' / ') + (wp ? ` (${wp})` : ''), url: j.jobUrl || '', applyType: 'external',
+            posted: date(j.publishedAt), description: j.descriptionPlain || htmlToText_(j.descriptionHtml || ''),
+          });
+        });
+      }
+    } catch (e) {
+      failed.push(`${b.ats}:${b.slug}`);
+    }
+  });
+  if (failed.length && failed.length === boards.length) throw new Error('all boards failed: ' + failed.join(', ').slice(0, 150));
+  return failed.length ? { jobs: out, note: 'failed: ' + failed.join(', ').slice(0, 150) } : out;
 }

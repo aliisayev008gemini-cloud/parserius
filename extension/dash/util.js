@@ -79,6 +79,8 @@ function prefsToForm(prefs, catalog) {
     roles, freeRoles: free.join(', '), levels,
     languages: s('work_languages'), industries: s('excluded_industries'), regions: s('regions_include_me'),
     excludes: s('places_exclude_me'), priority: s('priority_locations'), keywords: s('board_keywords'),
+    relocation: s('relocation_countries'), needsVisa: !/^no$/i.test(s('needs_visa_sponsorship').trim()),
+    visaUnmentionedOk: !/^no$/i.test(s('visa_not_mentioned_ok').trim()), companyBoards: s('company_boards'),
   };
 }
 
@@ -91,6 +93,8 @@ function formToPrefs(form, catalog) {
     allowed_levels: LEVELS.filter(l => form.levels && form.levels[l]).join(', '),
     work_languages: form.languages, excluded_industries: form.industries, regions_include_me: form.regions,
     places_exclude_me: form.excludes, priority_locations: form.priority, board_keywords: form.keywords,
+    relocation_countries: form.relocation, needs_visa_sponsorship: form.needsVisa ? 'yes' : 'no',
+    visa_not_mentioned_ok: form.visaUnmentionedOk ? 'yes' : 'no', company_boards: form.companyBoards,
   };
 }
 

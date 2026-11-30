@@ -21,7 +21,7 @@ test('content.js uses the sheet rules, not its own copy', () => {
 test('manifest: name, version, dashboard as options page, version host', () => {
   const m = JSON.parse(read('extension/manifest.json'));
   assert.equal(m.name, 'Parserius');
-  assert.equal(m.version, '2.0.0');
+  assert.equal(m.version, '2.1.0');
   assert.deepEqual(m.options_ui, { page: 'dashboard.html', open_in_tab: true });
   assert.ok(m.host_permissions.includes('https://raw.githubusercontent.com/*'));
 });

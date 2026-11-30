@@ -72,7 +72,7 @@ test('compareVersions', () => {
   assert.equal(cv('10.0.0', '9.9.9'), 1);
   assert.equal(cv('2.0', '2.0.0'), 0);
   assert.equal(cv(2, '2'), 0);
-  assert.equal(ext.g('EXPECTED_SHEET_VERSION'), 2);
+  assert.equal(ext.g('EXPECTED_SHEET_VERSION'), 3);
   assert.match(ext.g('VERSION_URL'), /^https:\/\/raw\.githubusercontent\.com\/.+\/version\.json$/);
 });
 

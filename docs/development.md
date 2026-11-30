@@ -116,13 +116,19 @@ From the design spec (section 8):
    Still open: the library spike and template (see [maintainer.md](maintainer.md)). Until then,
    pasted code is the supported setup.
 2. **Milestone 2, "a list worth reading":**
+   - **built (branch `feature/m2-relocation`):**
+     - relocation countries: on-site and hybrid jobs there count, with a visa-sponsorship check
+     - data science and AI roles: an AI / LLM family, Spanish titles
+     - new sources: Jobicy, Adzuna (optional key) and company career boards (Greenhouse, Lever, Ashby)
+     - LinkedIn searches per relocation country
+     - Arbeitnow was checked and dropped: almost all of its jobs are German-language DACH roles.
    - fit score and ranking; salary and employment type; must-haves, deal-breakers and a company blocklist
    - daily email digest
    - application tracker
    - CV import from PDF
    - letter language and on-request letters
    - cross-source duplicates and CSV export
-   - new sources (Jobicy, Arbeitnow)
+   - more sources: InfoJobs (Spain; needs an approved developer app), EURES
    - a LinkedIn search builder
 3. **Milestone 3, "it learns what I like":**
    - 👍/👎 on jobs, used as examples in the AI prompt

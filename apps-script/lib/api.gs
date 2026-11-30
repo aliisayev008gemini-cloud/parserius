@@ -3,7 +3,7 @@
 // POST body (JSON, sent as text/plain to avoid a CORS preflight): { token, action, ...params }.
 // Every answer is { ok: true, ... } or { ok: false, error }. A missing action means "add" (old extension).
 
-const CODE_VERSION = 2;
+const CODE_VERSION = 3;
 
 const ACTIONS = {
   add: apiAdd_,
@@ -21,6 +21,7 @@ const ACTIONS = {
   savePreferences: apiSavePreferences_,
   saveProfile: apiSaveProfile_,
   setKey: apiSetKey_,
+  setSourceKeys: apiSetSourceKeys_,
   testModels: apiTestModels_,
   retryErrors: apiRetryErrors_,
   reapplyRules: apiReapplyRules_,
@@ -31,6 +32,7 @@ const ACTIONS = {
 
 const MY_STATUSES = ['', 'applied', 'skip', 'interview', 'rejected', 'offer'];
 const NUMBER_SETTINGS = ['candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
+const YES_NO_SETTINGS = ['needs_visa_sponsorship', 'visa_not_mentioned_ok'];
 const CV_MAX_CHARS = 50000;
 
 function doPost(e, ctx) {
@@ -104,6 +106,7 @@ function apiInfo_(body, ctx) {
     lastAi: ctx.props.getProperty('LAST_AI') || '',
     schedule: ctx.script.getProjectTriggers().some(t => t.getHandlerFunction() === 'processNewJobs'),
     keySet: !!ctx.props.getProperty('OPENROUTER_KEY'),
+    adzunaSet: !!(ctx.props.getProperty('ADZUNA_APP_ID') && ctx.props.getProperty('ADZUNA_APP_KEY')),
     prefsComplete: preferencesComplete_(s),
     costToday: todaysCost_(ctx),
     budget: dailyBudget_(s),
@@ -235,6 +238,7 @@ function apiSavePreferences_(body, ctx) {
       if (allowed.indexOf(k) === -1) return { ok: false, error: 'unknown setting: ' + k, field: k };
       const v = String(obj[k] == null ? '' : obj[k]).trim();
       if (NUMBER_SETTINGS.indexOf(k) !== -1 && v !== '' && !(Number(v) >= 0)) return { ok: false, error: k + ' must be a number (0 or more)', field: k };
+      if (YES_NO_SETTINGS.indexOf(k) !== -1 && v !== '' && !/^(yes|no)$/i.test(v)) return { ok: false, error: k + ' must be yes or no', field: k };
       if (RULE_KEYS.indexOf(k) !== -1 && v) {
         try { new RegExp(v, 'i'); } catch (e) { return { ok: false, error: k + ' is not a valid regex', field: k }; }
       }
@@ -258,6 +262,22 @@ function apiSetKey_(body, ctx) {
   if (!/^sk-or-/.test(key)) return { ok: false, error: 'That does not look like an OpenRouter key (it starts with sk-or-).' };
   ctx.props.setProperty('OPENROUTER_KEY', key);
   return { ok: true };
+}
+
+/** Write-only, like the OpenRouter key. Both empty = remove the Adzuna key. */
+function apiSetSourceKeys_(body, ctx) {
+  const id = String(body.adzunaAppId || '').trim(), key = String(body.adzunaAppKey || '').trim();
+  if (!id && !key) {
+    ctx.props.deleteProperty('ADZUNA_APP_ID');
+    ctx.props.deleteProperty('ADZUNA_APP_KEY');
+    return { ok: true, adzunaSet: false };
+  }
+  if (!/^[A-Za-z0-9]{4,64}$/.test(id) || !/^[A-Za-z0-9]{8,64}$/.test(key)) {
+    return { ok: false, error: 'Paste both the Adzuna Application ID and the Application key (letters and digits only).' };
+  }
+  ctx.props.setProperty('ADZUNA_APP_ID', id);
+  ctx.props.setProperty('ADZUNA_APP_KEY', key);
+  return { ok: true, adzunaSet: true };
 }
 
 function apiTestModels_(body, ctx) {

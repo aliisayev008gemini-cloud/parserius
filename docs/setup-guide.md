@@ -44,7 +44,7 @@ saving shows no red error.
 ✔ **Check:** paste that URL into an **Incognito window** (Ctrl+Shift+N). You should see:
 
 ```
-{"ok":true,"service":"job-parser","version":2}
+{"ok":true,"service":"job-parser","version":3}
 ```
 
 If you see a Google error page, the deployment isn't right. Open **Deploy → Manage deployments**,

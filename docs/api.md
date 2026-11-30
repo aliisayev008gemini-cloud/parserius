@@ -21,7 +21,7 @@ Content-Type: text/plain;charset=utf-8      ← not application/json: avoids a C
   - body isn't JSON: `bad request: not JSON`
   - unknown name: `unknown action: <name>`
 - A **missing `action`** means `add`, for compatibility with the first extension version.
-- `GET <url>` needs no token and returns `{ "ok": true, "service": "job-parser", "version": 2 }`.
+- `GET <url>` needs no token and returns `{ "ok": true, "service": "job-parser", "version": 3 }`.
   Open it in an incognito window to check that a deployment is reachable.
 - A web app runs the **deployed version** of the code. After changing the code, use **Deploy →
   Manage deployments → ✏️ → Version: New version → Deploy**. The URL stays the same.
@@ -40,7 +40,7 @@ Content-Type: text/plain;charset=utf-8      ← not application/json: avoids a C
 
 | Action | Params | Returns |
 |---|---|---|
-| `info` | none | `version`, `counts` per AI status, `openMatches`, `lastFetch`, `lastAi`, `schedule` (bool), `keySet`, `prefsComplete`, `costToday`, `budget`, `sources` (health per job board) |
+| `info` | none | `version`, `counts` per AI status, `openMatches`, `lastFetch`, `lastAi`, `schedule` (bool), `keySet`, `adzunaSet`, `prefsComplete`, `costToday`, `budget`, `sources` (health per job board) |
 | `listJobs` | `limit` (1–200, default 50), `offset`, `status`, `source`, `myStatus` (`open` = not applied/skip/rejected), `q` (search in title/company/location) | `total`, `jobs` (newest first, without description or letter) |
 | `getJob` | `id` | `job`, including `letter` and `description` |
 | `getLog` | `limit` (1–1000, default 200) | `lines: [{time, fn, message}]`, newest first |
@@ -54,9 +54,10 @@ Content-Type: text/plain;charset=utf-8      ← not application/json: avoids a C
 |---|---|---|
 | `updateJob` | `id`, and any of `myStatus` (`''`, `applied`, `skip`, `interview`, `rejected`, `offer`), `notes`, `letter` | `{ok}` |
 | `regenerateLetter` | `id` | `letter`. Refused when the daily budget is reached. |
-| `savePreferences` | any of `prefs`, `settings`, `overrides` (objects of key → value) | `generated`. Validates everything first and writes nothing if any key is unknown, a number field isn't a number ≥ 0, or an override isn't a valid regex (`field` names the bad one). |
+| `savePreferences` | any of `prefs`, `settings`, `overrides` (objects of key → value) | `generated`. Validates everything first and writes nothing if any key is unknown, a number field isn't a number ≥ 0, or an override isn't a valid regex, or `needs_visa_sponsorship` / `visa_not_mentioned_ok` isn't `yes` or `no` (`field` names the bad one). |
 | `saveProfile` | `cv` (≤ 50 000 chars) | `{ok}` |
 | `setKey` | `key` (must start with `sk-or-`) | `{ok}`. Write-only: no action ever returns the key. |
+| `setSourceKeys` | `adzunaAppId`, `adzunaAppKey` (both empty = remove) | `adzunaSet`. Write-only, like `setKey`. |
 | `testModels` | none | `results: [{name, model, ok, message}]` for `filter_model` and `letter_model` |
 | `retryErrors` | none | `count` of ERROR rows set back to NEW |
 | `reapplyRules` | none | `changed`: rows now failing the free rules, marked SKIPPED (rows with a My status are left alone) |
@@ -66,6 +67,6 @@ Content-Type: text/plain;charset=utf-8      ← not application/json: avoids a C
 
 ## Versioning
 
-`CODE_VERSION` in `api.gs` (now **2**) must equal `EXPECTED_SHEET_VERSION` in
+`CODE_VERSION` in `api.gs` (now **3**) must equal `EXPECTED_SHEET_VERSION` in
 `extension/common.js` and `"sheet"` in `version.json`. `tests/stub.test.js` checks this. Bump
 all three together whenever an action is added or changes meaning.

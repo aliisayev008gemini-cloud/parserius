@@ -20,6 +20,21 @@ function buildClassifyPrompt_(s) {
   eligibleWays.push(`- a list of allowed countries that includes ${country}; or`);
   if (tz) eligibleWays.push(`- only a timezone requirement that ${tz} satisfies, with no country restriction.`);
 
+  const reloc = listSetting_(s.relocation_countries);
+  const relocKeys = reloc.length ? `
+  "relocation_country": ${['""'].concat(reloc.map(c => JSON.stringify(c))).join(' | ')},
+  "visa": "offered" | "refused" | "not_mentioned",
+  "visa_evidence": string,` : '';
+  const relocRules = reloc.length ? `
+
+The candidate also wants to MOVE to ${reloc.join(' or ')} for a job there (on-site, hybrid or remote within that country all count). "eligible" above is only about working remotely from ${country}; the relocation case is judged with these keys instead:
+relocation_country: the country from this list if the job is based there (an office, hybrid or on-site job there, or a remote job only open to people living there): ${reloc.join(', ')}. Otherwise "".
+visa: only for a job with a relocation_country, else "not_mentioned".
+- "offered": the posting says the company sponsors work visas or work permits, offers relocation support or a relocation package, or explicitly welcomes candidates who need to relocate from abroad.
+- "refused": the posting requires an existing right to work, work permit, residency or EU/EEA citizenship in that country, or says it cannot sponsor visas.
+- "not_mentioned": anything else.
+visa_evidence: the exact quote from the posting for "offered" or "refused", else "".` : '';
+
   return `You screen job postings for one candidate: a ${summary}${years ? ` with ${years}+ years of experience` : ''}, living in ${country}, working in ${langList.join(' and ')}.
 Return ONLY a JSON object with exactly these keys:
 {
@@ -27,7 +42,7 @@ Return ONLY a JSON object with exactly these keys:
   "seniority": "junior" | "middle" | "senior" | "lead" | "unclear",
   "years_required": number or null,
   "eligible": "yes" | "no",
-  "positive_evidence": string,
+  "positive_evidence": string,${relocKeys}
   "excluded_industry": ${['""'].concat(industries.map(i => JSON.stringify(i))).join(' | ')},
   "required_other_language": string,
   "reason": string
@@ -50,7 +65,7 @@ Answer "no" for everything else, including: jobs based in a region or a specific
 positive_evidence: if "yes", the exact quote from the posting or location field that proves it. If "no", an empty string.
 excluded_industry: ${industries.length ? `the matching value if the company works in one of these industries: ${industries.join(', ')} (e.g. betting or casino counts as gambling), otherwise "".` : 'always "".'}
 required_other_language: a language other than ${langList.join(' or ')} that is REQUIRED (not "nice to have"), else "".
-reason: one short sentence explaining the verdict.`;
+reason: one short sentence explaining the verdict.${relocRules}`;
 }
 
 function classify_(job, s, key, ctx) {
@@ -67,7 +82,16 @@ function classify_(job, s, key, ctx) {
     excluded_industry: String(r.excluded_industry || '').trim(),
     required_other_language: String(r.required_other_language || '').trim(),
     reason: String(r.reason || '').trim(),
+    relocation_country: '',
+    visa: 'not_mentioned',
+    visa_evidence: String(r.visa_evidence || '').trim(),
   };
+  // relocation: only a country the person listed counts; "offered"/"refused" need a quote
+  const rc = String(r.relocation_country || '').trim().toLowerCase();
+  out.relocation_country = listSetting_(s.relocation_countries).find(c => c.toLowerCase() === rc) || '';
+  const visa = String(r.visa || '').toLowerCase().trim();
+  if (out.relocation_country && (visa === 'offered' || visa === 'refused') && out.visa_evidence) out.visa = visa;
+  if (out.visa === 'not_mentioned') out.visa_evidence = '';
   // No quote = no proof = not eligible.
   if (out.eligible === 'yes' && !out.positive_evidence) {
     out.eligible = 'no';
@@ -81,17 +105,45 @@ function classify_(job, s, key, ctx) {
   return out;
 }
 
-/** MATCH = eligible, the right role, an allowed level, and nothing blocking. */
+/** "yes"/"no" settings: anything but an explicit no counts as yes. */
+function yesSetting_(v) {
+  return !/^(no|n|false|0)$/i.test(String(v == null ? '' : v).trim());
+}
+
+/**
+ * MATCH = eligible (remotely from where the person lives, or by relocating), the right role,
+ * an allowed level, and nothing blocking.
+ * eligible: "yes" (remote), "relocate" (a job in a relocation country whose visa side is acceptable) or "no".
+ */
 function decideMatch_(v, s) {
   const allowed = listSetting_(s.allowed_levels).map(x => x.toLowerCase());
-  const blockers = [v.excluded_industry, v.required_other_language ? 'requires ' + v.required_other_language : '']
-    .filter(Boolean).join(', ');
-  const isMatch = v.eligible === 'yes' && !!v.role_match && allowed.indexOf(String(v.seniority).toLowerCase()) !== -1 && !blockers;
-  return { isMatch, blockers };
+  const remoteOk = v.eligible === 'yes';
+  let relocOk = false, visaBlocker = '';
+  if (v.relocation_country) {
+    const needsVisa = yesSetting_(s.needs_visa_sponsorship);
+    if (!needsVisa || v.visa === 'offered') relocOk = true;
+    else if (v.visa === 'not_mentioned') relocOk = yesSetting_(s.visa_not_mentioned_ok);
+    else visaBlocker = 'no visa sponsorship';
+  }
+  const eligible = remoteOk ? 'yes' : relocOk ? 'relocate' : 'no';
+  const blockers = [v.excluded_industry, v.required_other_language ? 'requires ' + v.required_other_language : '',
+    remoteOk ? '' : visaBlocker].filter(Boolean).join(', ');
+  let evidence = remoteOk ? String(v.positive_evidence || '') : '';
+  if (!remoteOk && v.relocation_country) {
+    const quote = v.visa_evidence ? `: "${v.visa_evidence}"` : '';
+    evidence = `${v.relocation_country} · visa ${v.visa === 'not_mentioned' ? 'not mentioned' : v.visa}${quote}`;
+  }
+  const isMatch = eligible !== 'no' && !!v.role_match && allowed.indexOf(String(v.seniority).toLowerCase()) !== -1 && !blockers;
+  return { isMatch, blockers, eligible, evidence };
 }
 
 function writeLetter_(job, profile, s, key, ctx) {
   const words = Number(s.letter_max_words) || 170;
+  const reloc = listSetting_(s.relocation_countries);
+  const relocating = reloc.length && job.location && re_(effectiveRules_(s).location_relocate).test(String(job.location));
+  const placeRule = relocating
+    ? `- The candidate is relocating to ${reloc.join(' / ')} for this job: say so once, in one short sentence near the end. Do not mention visa, timezone or salary.`
+    : '- Do not mention timezone, location, country, visa, relocation or salary.';
   const system = `You write short cover letters for job applications.
 Rules:
 - At most ${words} words. Plain text, no headings, no bullet points, no placeholders like [Name].
@@ -99,7 +151,7 @@ Rules:
 - The first sentence must connect the candidate's real experience to this job's main need. No generic opening.
 - Use ONLY facts from the candidate profile. Never invent tools, numbers, employers, years or achievements. If the job needs something the candidate lacks, do not claim it.
 - Pick the 2–3 experiences most relevant to this job and name concrete tools or results from the profile.
-- Do not mention timezone, location, country, visa, relocation or salary.
+${placeRule}
 - Avoid clichés. Never use: "I am writing to", "excited", "thrilled", "passionate", "dynamic", "fast-paced", "leverage", "synergy", "hit the ground running", "team player", "proven track record", "great fit", "perfect fit", "I believe I would", "dream job", "cutting-edge", "esteemed".
 - Tone: direct, confident, specific, like an engineer writing to engineers.
 - End with one short sentence offering a call, then a blank line, then:

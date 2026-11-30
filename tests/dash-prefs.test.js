@@ -9,7 +9,8 @@ const u = loadExt(['extension/common.js', 'extension/dash/util.js']);
 const CATALOG = loadLib().g('ROLE_CATALOG').map(f => ({ id: f.id, label: f.label, group: f.group, linkedin: f.linkedin }));
 
 test('prefs → form → prefs round-trips', () => {
-  const p = { ...AUTHOR, target_roles: 'devops, sre, Odoo developer' };
+  const p = { ...AUTHOR, target_roles: 'devops, sre, Odoo developer', relocation_countries: 'Spain',
+    needs_visa_sponsorship: 'yes', visa_not_mentioned_ok: 'no', company_boards: 'greenhouse:acme' };
   const form = u.g('prefsToForm')(p, CATALOG);
   assert.equal(form.roles.devops, true);
   assert.equal(form.roles.sre, true);
@@ -17,6 +18,9 @@ test('prefs → form → prefs round-trips', () => {
   assert.equal(form.freeRoles, 'Odoo developer');
   assert.deepEqual(form.levels, { junior: false, middle: true, senior: false, lead: false, unclear: true });
   assert.equal(form.country, 'Azerbaijan');
+  assert.equal(form.relocation, 'Spain');
+  assert.equal(form.needsVisa, true);
+  assert.equal(form.visaUnmentionedOk, false);
   assert.deepEqual(u.g('formToPrefs')(form, CATALOG), p);
 });
 
@@ -36,7 +40,11 @@ test('empty preferences give an empty form and back', () => {
   assert.equal(back.target_roles, '');
   assert.equal(back.allowed_levels, '');
   assert.deepEqual(Object.keys(back), ['candidate_country', 'candidate_timezone', 'candidate_years', 'candidate_summary', 'target_roles',
-    'allowed_levels', 'work_languages', 'excluded_industries', 'regions_include_me', 'places_exclude_me', 'priority_locations', 'board_keywords']);
+    'allowed_levels', 'work_languages', 'excluded_industries', 'regions_include_me', 'places_exclude_me', 'priority_locations', 'board_keywords',
+    'relocation_countries', 'needs_visa_sponsorship', 'visa_not_mentioned_ok', 'company_boards']);
+  // unset visa answers default to the safe side: sponsorship needed, unmentioned visas kept
+  assert.equal(back.needs_visa_sponsorship, 'yes');
+  assert.equal(back.visa_not_mentioned_ok, 'yes');
 });
 
 test('preferences section is loaded by the dashboard', () => {

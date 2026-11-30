@@ -1,13 +1,14 @@
 # Parserius
 
-**Parserius finds remote jobs that fit what *you* want, for any kind of role. AI checks which ones you can really apply to from where you live, and writes a short cover letter for each good one. Everything lands in your own Google Sheet, and you control it all from a dashboard in Chrome.**
+**Parserius finds jobs that fit what *you* want, for any kind of role: remote jobs you can do from where you live, and, if you want to move abroad, on-site or hybrid jobs in that country whose employer sponsors a visa. AI checks which ones you can really apply to, and writes a short cover letter for each good one. Everything lands in your own Google Sheet, and you control it all from a dashboard in Chrome.**
 
 It never applies to anything. You stay in control.
 
 ![The Jobs tab of the Google Sheet, filled with jobs from the job boards](docs/screenshot.png)
 
 ```
-Job boards (Remotive, RemoteOK, We Work Remotely, Himalayas) ──┐
+Job boards (Remotive, RemoteOK, WWR, Himalayas, Jobicy, Adzuna) ┐
+Company career boards (Greenhouse, Lever, Ashby) ──────────────┤
                                                                ├──▶ your Google Sheet ──▶ free rules ──▶ AI check ──▶ Matches
 LinkedIn (Chrome extension, gentle, human-like) ───────────────┘                                                    + cover letter
                                    ▲
@@ -80,7 +81,7 @@ The extension talks to your sheet through a private web address.
 1. In the sheet, open **Extensions → Apps Script**.
 2. Click **Deploy → New deployment**, click the **⚙️ gear**, and choose **Web app**.
 3. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**. Allow the permissions if asked.
-4. Click **Copy** under **Web app → URL**. It ends with `/exec`. To check it, open it in an Incognito window: you should see `{"ok":true,"service":"job-parser","version":2}`.
+4. Click **Copy** under **Web app → URL**. It ends with `/exec`. To check it, open it in an Incognito window: you should see `{"ok":true,"service":"job-parser","version":3}`.
 5. Back in the sheet, click **Job Parser → Connect extension** and paste that URL when it asks. Always take the URL from **Deploy → Manage deployments**.
 6. A window shows your **connect code** (it starts with `PRS1.`). Keep it open for step 5.
 
@@ -153,7 +154,7 @@ The extension **never clicks Apply, Easy Apply, Save or Dismiss**. It only click
 **First, free rules** (no AI cost) drop jobs that clearly don't fit:
 - too old
 - a title that isn't one of your roles, or is a level you don't want
-- on-site or hybrid
+- on-site or hybrid, **unless** it's in a country you want to move to
 - a location that excludes you
 
 They're generated from your preferences.
@@ -170,6 +171,21 @@ They're generated from your preferences.
 - **If the posting doesn't say, the answer is no.** The AI must quote the sentence that proves it, shown as **Evidence**. No quote means no match.
 - **Not:** an industry you avoid, or a required language you don't work in.
 
+**Moving abroad.** If you fill in **Countries I want to move to** (e.g. Spain), a job located there also
+counts, whether it's on-site, hybrid or remote within that country. The AI reads what the posting says
+about visas:
+
+| The posting… | Visa | Match? |
+|---|---|---|
+| offers visa sponsorship, a relocation package or relocation help | offered | yes |
+| says nothing about visas | not mentioned | yes, unless you untick **Keep jobs that say nothing about visas** |
+| requires an existing work permit, residency or EU citizenship, or says it can't sponsor | refused | no (blocker "no visa sponsorship"), unless you untick **I need the employer to sponsor my work permit** |
+
+These matches show **Eligible = relocate** and an Evidence line like `Spain · visa offered: "…"`. Their
+cover letter says once that you're relocating, and never mentions visas. For Spain, the free rules
+know its main cities and regions (Madrid, Barcelona, Cataluña, …). For other countries, they match the
+country name, so add the cities you care about to **Always check jobs located in**.
+
 ---
 
 ## 9. Settings
@@ -184,7 +200,7 @@ Everything you normally need is in the dashboard's **Preferences**. **Preference
 | `batch_size` | Jobs the AI checks per run (every 15 min) | `15` |
 | `letter_max_words` / `signature` / `letter_extra_points` | Cover letter length, name under it, extra instructions | `170` / `Your Name` / empty |
 | `max_age_days` | Older jobs are skipped | `7` |
-| `sources_enabled` | Which job boards to fetch | all four |
+| `sources_enabled` | Which job boards to fetch | all seven: Remotive, RemoteOK, WeWorkRemotely, Himalayas, Jobicy, Adzuna, CompanyBoards |
 | Rule overrides (`title_include`, `location_deny`, …) | Regexes; **empty = generated from your preferences** | empty |
 
 The **LinkedIn** section has the session limits: jobs per session, breaks, sessions per day, jobs per day, active hours, pages per search, auto-continue, and newest first.

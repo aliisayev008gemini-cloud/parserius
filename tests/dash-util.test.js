@@ -15,10 +15,11 @@ test('checkCompat flags old sheet code that answers like an add', () => {
   const cc = u.g('checkCompat');
   const old = cc({ ok: true, added: 0, skipped: 0, dupes: 0 });
   assert.equal(old.ok, false);
-  assert.equal(old.message, 'Your sheet code is out of date. Update it (see Connection) — the dashboard needs version 2.');
+  assert.equal(old.message, 'Your sheet code is out of date. Update it (see Connection) — the dashboard needs version 3.');
   assert.equal(cc({ ok: true, version: 1 }).ok, false);
-  assert.equal(cc({ ok: true, version: 2 }).ok, true);
+  assert.equal(cc({ ok: true, version: 2 }).ok, false);
   assert.equal(cc({ ok: true, version: 3 }).ok, true);
+  assert.equal(cc({ ok: true, version: 4 }).ok, true);
   assert.deepEqual(cc({ ok: false, error: 'bad token' }), { ok: false, message: 'bad token' });
   assert.equal(cc(undefined).ok, false);
 });
@@ -28,7 +29,7 @@ test('checklist order and done flags', () => {
   const none = bc(null, {});
   assert.deepEqual(none.map(x => x.id), ['connect', 'key', 'models', 'cv', 'prefs', 'schedule']);
   assert.ok(none.every(x => !x.done && x.label));
-  const info = { ok: true, version: 2, keySet: true, prefsComplete: true, schedule: false };
+  const info = { ok: true, version: 3, keySet: true, prefsComplete: true, schedule: false };
   const some = bc(info, { webAppUrl: 'u', token: 't', modelsTested: true, cvSaved: false });
   assert.deepEqual(some.map(x => x.done), [true, true, true, false, true, false]);
   assert.equal(bc({ ok: false }, { webAppUrl: 'u', token: 't' })[0].done, false);

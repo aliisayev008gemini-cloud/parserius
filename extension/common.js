@@ -33,6 +33,7 @@ const DEFAULT_RULES = {
   locationDeny: /\b(usa?|u\.s\.|united states|us only|canada|north america|latam|latin america|americas|brazil|mexico|india|philippines|australia|new zealand|uk only|japan|singapore)\b/i,
   locationAllow: /worldwide|anywhere|global|emea|azerbaijan/i,
   locationPriority: NEVER,
+  locationRelocate: NEVER,
   maxAgeDays: 7,
 };
 
@@ -47,6 +48,7 @@ function compileRules(strs, maxAgeDays) {
     locationDeny: rx(strs.location_deny, NEVER),
     locationAllow: rx(strs.location_allow, NEVER),
     locationPriority: rx(strs.location_priority, NEVER),
+    locationRelocate: rx(strs.location_relocate, NEVER),
     maxAgeDays: Number(maxAgeDays) || 7,
   };
 }
@@ -65,6 +67,7 @@ function cardSkipReason(c, rules) {
   if (age !== null && age > rules.maxAgeDays) return 'too old';
   if (!rules.titleInclude.test(c.title)) return 'title not target role';
   if (rules.titleExclude.test(c.title)) return 'title level excluded';
+  if (c.location && rules.locationRelocate && rules.locationRelocate.test(c.location)) return ''; // a country you want to move to
   if (rules.workplaceDeny.test(c.location)) return 'not remote';
   if (rules.locationAllow.test(c.location)) return '';
   if (rules.locationPriority.test(c.location)) return '';
@@ -87,7 +90,7 @@ async function getRules(sendSheet) {
 
 // ───────────── connecting and versions ─────────────
 
-const EXPECTED_SHEET_VERSION = 2;
+const EXPECTED_SHEET_VERSION = 3;
 // Where the latest versions are announced (the maintainer changes this if the repository moves).
 const VERSION_URL = 'https://raw.githubusercontent.com/aliisayev008gemini-cloud/parserius/main/version.json';
 // …/macros/s/<id>/exec, or for Google Workspace accounts …/a/macros/<domain>/s/<id>/exec
@@ -120,12 +123,28 @@ function compareVersions(a, b) {
 
 // ───────────── LinkedIn searches ─────────────
 
-/** One worldwide, last-week search per role family: [{label, linkedin}] → [{label, url}]. */
-function defaultSearches(families) {
-  return (families || []).map(f => ({
+/** LinkedIn location ids (geoId) of countries, by lower-case English name. Others are searched by name only. */
+const LINKEDIN_GEO_IDS = { spain: '105646813' };
+
+/**
+ * Last-week searches per role family: first one per relocation country (any workplace: on-site, hybrid, remote),
+ * then one worldwide. [{label, linkedin}], ['Spain'] → [{label, url}].
+ */
+function defaultSearches(families, relocationCountries) {
+  const base = 'https://www.linkedin.com/jobs/search-results/?keywords=';
+  const out = [];
+  (relocationCountries || []).map(c => String(c).trim()).filter(Boolean).forEach(country => {
+    const geo = LINKEDIN_GEO_IDS[country.toLowerCase()];
+    (families || []).forEach(f => out.push({
+      label: `${f.label} — ${country}`,
+      url: `${base}${encodeURIComponent(f.linkedin)}&location=${encodeURIComponent(country)}${geo ? '&geoId=' + geo : ''}&f_TPR=r604800`,
+    }));
+  });
+  (families || []).forEach(f => out.push({
     label: f.label,
-    url: `https://www.linkedin.com/jobs/search-results/?keywords=${encodeURIComponent(f.linkedin)}&geoId=92000000&f_TPR=r604800`,
+    url: `${base}${encodeURIComponent(f.linkedin)}&geoId=92000000&f_TPR=r604800`,
   }));
+  return out;
 }
 
 const rand = (a, b) => a + Math.random() * (b - a);

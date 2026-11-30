@@ -41,7 +41,7 @@ test('version.json matches code and manifest', () => {
   const lib = loadLib();
   assert.equal(json('version.json').sheet, lib.g('CODE_VERSION'));
   assert.equal(json('version.json').extension, json('extension/manifest.json').version);
-  assert.equal(json('extension/manifest.json').version, '2.0.0');
+  assert.equal(json('extension/manifest.json').version, '2.1.0');
 });
 
 test('menu offers "Connect extension" instead of the old token alert', () => {

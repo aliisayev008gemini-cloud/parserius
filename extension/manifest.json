@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Parserius",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Collects jobs that fit your own preferences into your own Google Sheet, with a dashboard. Never applies.",
   "permissions": ["storage"],
   "host_permissions": [

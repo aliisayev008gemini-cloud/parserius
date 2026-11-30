@@ -47,15 +47,16 @@ test('unknown action is an error, not an add', () => {
 
 test('doGet reports version 2', () => {
   const lib = apiLib();
-  assert.deepEqual(JSON.parse(lib.call('doGet', {}, lib.ctx).getContent()), { ok: true, service: 'job-parser', version: 2 });
-  assert.equal(lib.g('CODE_VERSION'), 2);
+  assert.deepEqual(JSON.parse(lib.call('doGet', {}, lib.ctx).getContent()), { ok: true, service: 'job-parser', version: 3 });
+  assert.equal(lib.g('CODE_VERSION'), 3);
 });
 
 test('info reports version, counts and state', () => {
   const lib = apiLib(FIVE);
   const r = lib.post({ action: 'info', token: T });
   assert.equal(r.ok, true);
-  assert.equal(r.version, 2);
+  assert.equal(r.version, 3);
+  assert.equal(r.adzunaSet, false);
   assert.deepEqual(r.counts, { NEW: 1, SKIPPED: 0, CHECKED: 1, MATCH: 2, ERROR: 1 });
   assert.equal(r.openMatches, 1);
   assert.equal(r.keySet, false);
@@ -123,7 +124,7 @@ test('getPreferences returns prefs, settings, overrides, generated rules and cat
   assert.equal(r.settings.title_include, undefined);
   assert.equal(r.overrides.title_include, '');
   assert.match('DevOps Engineer', new RegExp(r.generated.title_include, 'i'));
-  assert.equal(r.catalog.length, 26);
+  assert.equal(r.catalog.length, 27);
   assert.deepEqual(Object.keys(r.catalog[0]), ['id', 'label', 'group', 'linkedin']);
 });
 

@@ -72,8 +72,8 @@ window.Sections.linkedin = {
       const form = prefsToForm(p.prefs, p.catalog);
       const families = p.catalog.filter(f => form.roles[f.id]);
       if (!families.length) { ctx.toast('Pick your roles in Preferences first.', 'bad'); return; }
-      searches.value = defaultSearches(families).map(x => `${x.label} | ${x.url}`).join('\n');
-      ctx.toast('Searches created from your roles. Click Save searches to keep them.');
+      searches.value = defaultSearches(families, splitList(p.prefs.relocation_countries)).map(x => `${x.label} | ${x.url}`).join('\n');
+      ctx.toast('Searches created from your roles (and relocation countries). Click Save searches to keep them.');
     } }, 'Create searches from my roles');
     root.appendChild(el('div', { class: 'card' },
       el('h2', null, 'Searches'),

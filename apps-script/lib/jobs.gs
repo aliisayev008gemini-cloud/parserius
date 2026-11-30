@@ -57,12 +57,17 @@ function addJobs_(ctx, list) {
     const s = getSettings_(ctx);
     const rules = effectiveRules_(s, ctx);
     const existing = new Set(idColumn_(sh));
+    const seen = recentJobKeys_(sh); // same job from another source in the last 30 days
     const rows = [];
     let dupes = 0, skipped = 0;
     list.forEach(j => {
       if (!j || !j.id || !j.title) return;
       if (existing.has(j.id)) { dupes++; return; }
+      const key = sameJobKey_(j.company, j.title);
+      const sources = key && seen[key];
+      if (sources && sources.some(src => src !== String(j.source || ''))) { dupes++; return; }
       existing.add(j.id);
+      if (key) (seen[key] = seen[key] || []).push(String(j.source || ''));
       const pre = prefilter_(j, rules, s);
       if (pre) skipped++;
       rows.push(toRow_(j, pre, s));
@@ -72,6 +77,38 @@ function addJobs_(ctx, list) {
   } finally {
     lock.releaseLock();
   }
+}
+
+const SAME_JOB_DAYS = 30;
+
+/**
+ * A looser key than dupKey_ for spotting one job posted on several sources: company without legal suffixes
+ * and title without gender tags or punctuation. Empty when the company is unknown (too risky to merge).
+ */
+function sameJobKey_(company, title) {
+  const norm = v => String(v || '').toLowerCase()
+    .replace(/\((?:m|f|w|h|d|x)(?:\s*\/\s*(?:m|f|w|h|d|x|mujer|hombre))+\)/g, ' ') // (m/f/d), (h/m), (m/w/d)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const co = norm(company).replace(/\b(inc|ltd|llc|gmbh|sl|slu|sa|bv|plc|corp|corporation|co|limited|group|holding|s l|s a)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  const t = norm(title).replace(/\s+/g, ' ').trim();
+  return co && t ? co + '|' + t : '';
+}
+
+/** sameJobKey_ → sources, for rows added in the last SAME_JOB_DAYS days. */
+function recentJobKeys_(sh) {
+  const out = {};
+  const last = sh.getLastRow();
+  if (last < 2) return out;
+  const cutoff = Date.now() - SAME_JOB_DAYS * 86400000;
+  sh.getRange(2, 1, last - 1, C['Company']).getValues().forEach(r => {
+    const added = r[C['Added'] - 1];
+    const t = added instanceof Date ? added.getTime() : Date.parse(String(added || ''));
+    if (!isNaN(t) && t < cutoff) return;
+    const key = sameJobKey_(r[C['Company'] - 1], r[C['Title'] - 1]);
+    if (key) (out[key] = out[key] || []).push(String(r[C['Source'] - 1] || ''));
+  });
+  return out;
 }
 
 function toRow_(j, skipReason, s) {

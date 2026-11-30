@@ -10,8 +10,10 @@ const RULE_KEYS = ['title_include', 'title_exclude', 'location_allow', 'location
 
 const PREFS_MISSING_MSG = 'Finish your preferences in the dashboard (country and roles).';
 
-const SOURCES_DEFAULT = 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Adzuna,CompanyBoards';
-const SOURCES_DEFAULT_V1 = 'Remotive,RemoteOK,WeWorkRemotely,Himalayas';
+const SOURCES_DEFAULT = 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Jobgether,Adzuna,InfoJobs,RelocateMe,CompanyBoards';
+/** Default source lists of earlier versions: a sheet still using one gets the new default (once per schema). */
+const SOURCES_OLD_DEFAULTS = ['Remotive,RemoteOK,WeWorkRemotely,Himalayas', 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Adzuna,CompanyBoards'];
+const SOURCES_SCHEMA = '4';
 
 const RULE_HELP = 'Empty = generated from your preferences. Fill in to override (regex).';
 
@@ -47,7 +49,7 @@ const DEFAULT_SETTINGS = [
   ['signature', 'Your Name', 'Name under the letter. Add links on new lines if you want (LinkedIn, GitHub).'],
   ['daily_ai_budget_usd', '0.50', 'AI stops for the day once this much (USD) was spent today.'],
   ['max_age_days', '7', 'Jobs posted longer ago than this are skipped without AI. Jobs without a date are kept.'],
-  ['sources_enabled', SOURCES_DEFAULT, 'Job boards to fetch every 6 hours. Remove a name to disable it. Adzuna needs a free key (dashboard → Connection).'],
+  ['sources_enabled', SOURCES_DEFAULT, 'Job boards to fetch every 6 hours. Remove a name to disable it. Adzuna and InfoJobs need free keys (dashboard → Connection).'],
   ['description_max_chars', '15000', 'Longer descriptions are cut (saves AI cost and sheet space).'],
   // free rules: generated from your preferences unless you fill them in
   ['title_include', '', RULE_HELP + ' A title must match this, or the job is skipped without AI.'],
@@ -118,12 +120,12 @@ function migrate_(ctx) {
     });
     if (res.cleared.length) saveSettings_(ctx, clear);
     // New job sources: a sheet that still has the old default list gets the new one (once).
-    if (!ctx.props.getProperty('SOURCES_SCHEMA')) {
-      if (String(stored.sources_enabled || '').replace(/\s+/g, '') === SOURCES_DEFAULT_V1) {
+    if (ctx.props.getProperty('SOURCES_SCHEMA') !== SOURCES_SCHEMA) {
+      if (SOURCES_OLD_DEFAULTS.indexOf(String(stored.sources_enabled || '').replace(/\s+/g, '')) !== -1) {
         saveSettings_(ctx, { sources_enabled: SOURCES_DEFAULT });
         res.sourcesAdded = true;
       }
-      ctx.props.setProperty('SOURCES_SCHEMA', '3');
+      ctx.props.setProperty('SOURCES_SCHEMA', SOURCES_SCHEMA);
     }
   }
   const cost = getOrCreate_(ss, TABS.COST);

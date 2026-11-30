@@ -96,6 +96,28 @@ window.Sections.connection = {
         el('button', { class: 'primary', onclick: () => saveAdzuna(azId.value, azKey.value) }, 'Save Adzuna key'),
         el('button', { onclick: () => { if (confirm('Remove the Adzuna key?')) saveAdzuna('', ''); } }, 'Remove'))));
 
+    // ── InfoJobs app (optional job source, Spain) ──
+    const ijId = el('input', { placeholder: 'Client ID', autocomplete: 'off' });
+    const ijSecret = el('input', { type: 'password', placeholder: 'Client Secret', autocomplete: 'off' });
+    const ijMsg = el('div', { class: 'muted' }, 'InfoJobs: ' + (info.infojobsSet ? 'app set.' : 'no app.') +
+      ' Optional. InfoJobs is Spain\'s largest job site; used when Spain is where you live or want to move. ' +
+      'Log in at developer.infojobs.net, create an app (free), and paste its Client ID and Client Secret.');
+    const saveInfoJobs = async (infojobsClientId, infojobsClientSecret) => {
+      const r = await ctx.api('setSourceKeys', { infojobsClientId, infojobsClientSecret });
+      ijId.value = ''; ijSecret.value = '';
+      if (!r.ok) { ctx.toast(r.error, 'bad'); return; }
+      ctx.toast(r.infojobsSet ? 'InfoJobs app saved.' : 'InfoJobs app removed.');
+      ijMsg.textContent = 'InfoJobs: ' + (r.infojobsSet ? 'app set.' : 'no app.') + ' It is stored in your sheet\'s private settings and never shown again.';
+      await ctx.refreshInfo();
+    };
+    root.appendChild(el('div', { class: 'card' },
+      el('h2', null, 'InfoJobs app (optional)'),
+      ijMsg,
+      el('div', { class: 'grid2' }, el('div', null, el('label', null, 'Client ID'), ijId), el('div', null, el('label', null, 'Client Secret'), ijSecret)),
+      el('div', { class: 'row' },
+        el('button', { class: 'primary', onclick: () => saveInfoJobs(ijId.value, ijSecret.value) }, 'Save InfoJobs app'),
+        el('button', { onclick: () => { if (confirm('Remove the InfoJobs app?')) saveInfoJobs('', ''); } }, 'Remove'))));
+
     // ── schedule ──
     root.appendChild(el('div', { class: 'card' },
       el('h2', null, 'Schedule'),

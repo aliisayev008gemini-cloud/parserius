@@ -26,6 +26,9 @@ function boardQueries_(s) {
   const adzunaCountries = uniq(reloc.map(c => ADZUNA_COUNTRIES[c.toLowerCase().trim()]).filter(Boolean));
   const adzuna = [];
   keywords.forEach(k => adzunaCountries.forEach(c => adzuna.push({ country: c, what: k })));
+  const jobgether = [];
+  keywords.forEach(k => (geos.length ? geos : ['anywhere']).forEach(g => jobgether.push({ keyword: k, location: g })));
+  const inSpain = reloc.concat(listSetting_(s.candidate_country)).some(c => /^(spain|españa|espana)$/i.test(c.trim()));
 
   return {
     remotive: remotive.slice(0, MAX_QUERIES_PER_BOARD),
@@ -34,6 +37,9 @@ function boardQueries_(s) {
     himalayas: keywords.slice(0, MAX_QUERIES_PER_BOARD),
     jobicy: jobicy.slice(0, MAX_QUERIES_PER_BOARD),
     adzuna: adzuna.slice(0, MAX_QUERIES_PER_BOARD),
+    jobgether: jobgether.slice(0, MAX_QUERIES_PER_BOARD),
+    infojobs: inSpain ? keywords.slice(0, MAX_QUERIES_PER_BOARD) : [],
+    relocateme: uniq(reloc.map(c => c.toLowerCase().trim().replace(/\s+/g, '-'))),
     companies: parseCompanyBoards_(s.company_boards).boards.slice(0, MAX_COMPANY_BOARDS),
   };
 }
@@ -76,6 +82,8 @@ function fetchBoards(ctx) {
   const q = boardQueries_(s);
   const titleRe = re_(effectiveRules_(s).title_include);
   const adzunaId = ctx.props.getProperty('ADZUNA_APP_ID'), adzunaKey = ctx.props.getProperty('ADZUNA_APP_KEY');
+  const ijId = ctx.props.getProperty('INFOJOBS_CLIENT_ID'), ijSecret = ctx.props.getProperty('INFOJOBS_CLIENT_SECRET');
+  const keep = t => titleRe.test(String(t || ''));
   const invalidBoards = parseCompanyBoards_(s.company_boards).invalid;
   const sources = [
     ['Remotive', fetchRemotive_, q.remotive], ['RemoteOK', fetchRemoteOK_, q.remoteok],
@@ -83,6 +91,10 @@ function fetchBoards(ctx) {
     ['Jobicy', fetchJobicy_, q.jobicy],
     ['Adzuna', qs => fetchAdzuna_(qs, adzunaId, adzunaKey, Number(s.max_age_days) || 7), q.adzuna,
       !(adzunaId && adzunaKey) && 'no key (optional: add a free Adzuna key in Connection)'],
+    ['Jobgether', fetchJobgether_, q.jobgether],
+    ['InfoJobs', qs => fetchInfoJobs_(qs, ijId, ijSecret, Number(s.max_age_days) || 7, keep), q.infojobs,
+      !(ijId && ijSecret) && 'no key (optional: register a free app at developer.infojobs.net, then add it in Connection)'],
+    ['RelocateMe', qs => fetchRelocateMe_(qs, keep), q.relocateme],
     ['CompanyBoards', qs => fetchCompanyBoards_(rotate_(qs, cursor), t => titleRe.test(String(t || '')), started + FETCH_BUDGET_MS, now), q.companies],
   ];
   // Apps Script stops a run after 6 minutes: every source is saved as soon as it is fetched, company
@@ -366,4 +378,122 @@ function companySuggestions_(s) {
     (COMPANY_SUGGESTIONS[c.toLowerCase()] || []).forEach(([board, name]) => out.push({ country: c, board, name }));
   });
   return out;
+}
+
+// ───────────── Jobgether, InfoJobs, Relocate.me ─────────────
+
+/** Jobgether's documented jobs API (jobgether.com/api/v1/jobs). Its list has no descriptions. */
+function fetchJobgether_(queries) {
+  const out = [];
+  let failures = 0, lastErr = '';
+  queries.forEach((q, i) => {
+    if (i) Utilities.sleep(1000);
+    const u = 'https://jobgether.com/api/v1/jobs?keyword=' + encodeURIComponent(q.keyword) + '&locations=' + encodeURIComponent(q.location) +
+      '&includeHybrid=true&sort=date&limit=25';
+    let d;
+    try { d = getJson_(u); } catch (e) { failures++; lastErr = String(e.message || e); return; }
+    (d.jobs || []).forEach(j => {
+      const facts = [['Experience', j.experience], ['Contract', j.contractType], ['Remote', j.remote], ['Salary', j.salaryRange],
+        ['Functions', (j.jobFunctions || []).join(', ')]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+      out.push({
+        id: 'jobgether:' + j.id, source: 'Jobgether', title: j.title, company: j.company || '',
+        location: `${j.location || 'location not listed'}${j.remote ? ' (' + j.remote + ')' : ''}`, url: j.url || '', applyType: 'external',
+        posted: String(j.postedAt || '').slice(0, 10),
+        description: facts.join('\n') + '\n\n(Jobgether lists no description here; the full posting is at the link.)',
+      });
+    });
+  });
+  if (failures && failures === queries.length) throw new Error(lastErr);
+  return failures ? { jobs: out, note: `${failures} of ${queries.length} searches failed` } : out;
+}
+
+/** InfoJobs workplace words → the words the free rules know. */
+function infojobsWorkplace_(v) {
+  const t = String(v || '').toLowerCase();
+  if (/solo teletrabajo|remoto/.test(t)) return 'remote';
+  if (/h[ií]brido|teletrabajo posible/.test(t)) return 'hybrid';
+  if (/presencial/.test(t)) return 'on-site';
+  return '';
+}
+
+/**
+ * InfoJobs (Spain's largest job site), official API. Needs the client ID and secret of a free app
+ * registered at developer.infojobs.net. Only offers whose title passes keepTitle get their full text.
+ */
+function fetchInfoJobs_(queries, clientId, clientSecret, maxAgeDays, keepTitle) {
+  const headers = { Accept: 'application/json', Authorization: 'Basic ' + Utilities.base64Encode(clientId + ':' + clientSecret) };
+  const get = url => {
+    const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers });
+    const code = r.getResponseCode();
+    if (code !== 200) throw new Error(`HTTP ${code}${code === 401 || code === 403 ? ' (check the InfoJobs client ID and secret)' : ''}`);
+    return JSON.parse(r.getContentText());
+  };
+  const since = maxAgeDays <= 1 ? '_24_HOURS' : maxAgeDays <= 7 ? '_7_DAYS' : maxAgeDays <= 15 ? '_15_DAYS' : 'ANY';
+  const out = [];
+  const seen = {};
+  queries.forEach((q, i) => {
+    if (i) Utilities.sleep(1000);
+    const list = get(`https://api.infojobs.net/api/9/offer?q=${encodeURIComponent(q)}&maxResults=50&sinceDate=${since}&order=updated-desc`);
+    (list.offers || []).filter(o => o && o.id && !seen[o.id] && keepTitle(o.title)).slice(0, 20).forEach(o => {
+      seen[o.id] = true;
+      let d = {};
+      try { d = get(`https://api.infojobs.net/api/9/offer/${encodeURIComponent(o.id)}`); } catch (e) { d = {}; }
+      const place = [o.city, o.province && o.province.value].filter(Boolean).filter((x, k, a) => a.indexOf(x) === k).join(', ');
+      const wp = infojobsWorkplace_(o.teleworking && o.teleworking.value);
+      const text = [d.description || '', d.minRequirements ? 'Requirements:\n' + d.minRequirements : (o.requirementMin ? 'Requirements:\n' + o.requirementMin : ''),
+        d.desiredRequirements ? 'Nice to have:\n' + d.desiredRequirements : '', o.salaryDescription ? 'Salary: ' + o.salaryDescription : '']
+        .filter(Boolean).join('\n\n');
+      out.push({
+        id: 'infojobs:' + o.id, source: 'InfoJobs', title: o.title, company: (o.author && o.author.name) || '',
+        location: (place ? place + ', ' : '') + 'Spain' + (wp ? ` (${wp})` : ''), url: o.link || '', applyType: 'external',
+        posted: String(o.published || o.updated || '').slice(0, 10), description: htmlToText_(text),
+      });
+    });
+  });
+  return out;
+}
+
+/**
+ * Relocate.me: jobs that come with relocation support. Its job sitemap is read, and only the pages of jobs in
+ * your relocation countries are fetched (their JobPosting data has the full text).
+ */
+function fetchRelocateMe_(countrySlugs, keepTitle) {
+  const r = UrlFetchApp.fetch('https://relocate.me/sitemap-jobs.xml', { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode() + ' for the job sitemap');
+  const urls = (r.getContentText().match(/<loc>[^<]+<\/loc>/g) || []).map(x => x.replace(/<\/?loc>/g, '').trim())
+    .filter(u => countrySlugs.indexOf((u.match(/^https:\/\/relocate\.me\/([^/]+)\//) || [])[1]) !== -1)
+    .slice(0, 25);
+  const out = [];
+  urls.forEach((u, i) => {
+    if (i) Utilities.sleep(700);
+    try {
+      const p = UrlFetchApp.fetch(u, { muteHttpExceptions: true });
+      if (p.getResponseCode() !== 200) return;
+      const job = jobPostingFromHtml_(p.getContentText());
+      if (!job || !keepTitle(job.title)) return;
+      const addr = (job.jobLocation && job.jobLocation.address) || {};
+      out.push({
+        id: 'relocateme:' + ((u.match(/-(\d+)\/?$/) || [])[1] || u), source: 'Relocate.me', title: htmlToText_(job.title || ''),
+        company: htmlToText_((job.hiringOrganization && job.hiringOrganization.name) || ''),
+        location: [addr.addressLocality, addr.addressCountry].filter(Boolean).join(', '), url: u, applyType: 'external',
+        posted: String(job.datePosted || '').slice(0, 10), description: htmlToText_(job.description || ''),
+      });
+    } catch (e) { /* one page failing doesn't stop the others */ }
+  });
+  return out;
+}
+
+/** The first schema.org JobPosting in a page's JSON-LD, or null. */
+function jobPostingFromHtml_(html) {
+  const re = /<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    try {
+      const j = JSON.parse(m[1]);
+      const list = Array.isArray(j) ? j : (j['@graph'] || [j]);
+      const found = list.find(o => o && o['@type'] === 'JobPosting');
+      if (found) return found;
+    } catch (e) { /* not JSON, keep looking */ }
+  }
+  return null;
 }

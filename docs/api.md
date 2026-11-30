@@ -40,7 +40,7 @@ Content-Type: text/plain;charset=utf-8      ← not application/json: avoids a C
 
 | Action | Params | Returns |
 |---|---|---|
-| `info` | none | `version`, `counts` per AI status, `openMatches`, `lastFetch`, `lastAi`, `schedule` (bool), `keySet`, `adzunaSet`, `prefsComplete`, `costToday`, `budget`, `sources` (health per job board) |
+| `info` | none | `version`, `counts` per AI status, `openMatches`, `lastFetch`, `lastAi`, `schedule` (bool), `keySet`, `adzunaSet`, `infojobsSet`, `prefsComplete`, `costToday`, `budget`, `sources` (health per job board) |
 | `listJobs` | `limit` (1–200, default 50), `offset`, `status`, `source`, `myStatus` (`open` = not applied/skip/rejected), `q` (search in title/company/location), `sort` (`score` = best fit first, employers in a relocation country first among equals) | `total`, `jobs` (newest first unless sorted, without description or letter; with `score`, `employer`, `salary`, `fitNotes`, `statusDate`) |
 | `getJob` | `id` | `job`, including `letter` and `description` |
 | `getLog` | `limit` (1–1000, default 200) | `lines: [{time, fn, message}]`, newest first |
@@ -58,7 +58,7 @@ Content-Type: text/plain;charset=utf-8      ← not application/json: avoids a C
 | `savePreferences` | any of `prefs`, `settings`, `overrides` (objects of key → value) | `generated`. Validates everything first and writes nothing if any key is unknown, a number field isn't a number ≥ 0, or an override isn't a valid regex, or `needs_visa_sponsorship` / `visa_not_mentioned_ok` isn't `yes` or `no` (`field` names the bad one). |
 | `saveProfile` | `cv` (≤ 50 000 chars) | `{ok}` |
 | `setKey` | `key` (must start with `sk-or-`) | `{ok}`. Write-only: no action ever returns the key. |
-| `setSourceKeys` | `adzunaAppId`, `adzunaAppKey` (both empty = remove) | `adzunaSet`. Write-only, like `setKey`. |
+| `setSourceKeys` | `adzunaAppId` + `adzunaAppKey`, or `infojobsClientId` + `infojobsClientSecret` (a pair sent empty = remove) | `adzunaSet` or `infojobsSet`. Write-only, like `setKey`. |
 | `testModels` | none | `results: [{name, model, ok, message}]` for `filter_model` and `letter_model` |
 | `retryErrors` | none | `count` of ERROR rows set back to NEW |
 | `reapplyRules` | none | `changed`: rows now failing the free rules, marked SKIPPED (rows with a My status are left alone) |

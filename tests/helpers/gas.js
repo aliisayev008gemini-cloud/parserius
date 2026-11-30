@@ -225,6 +225,7 @@ function loadLib(opts = {}) {
       getUuid: () => crypto.randomUUID(),
       sleep: () => {},
       formatDate,
+      base64Encode: s => Buffer.from(String(s), 'utf8').toString('base64'),
       base64EncodeWebSafe: s => Buffer.from(String(s), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       base64DecodeWebSafe: s => [...Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64')],
       newBlob: bytes => ({ getDataAsString: () => Buffer.from(bytes).toString('utf8') }),

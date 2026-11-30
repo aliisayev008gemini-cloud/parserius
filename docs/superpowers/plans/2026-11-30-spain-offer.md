@@ -16,12 +16,21 @@ the visa check, Jobicy, Adzuna and company boards.
 | 6 | **Daily email digest** of new matches, best fit first, after `digest_hour`. Uses the 15-minute run, no extra trigger. | Applying early matters. | done |
 | 7 | **Cross-source duplicates:** same company + title from another source within 30 days. | Less AI cost and clutter as sources grow. | done |
 
+## More sources (added after the first round)
+
+| Source | How | Notes |
+|---|---|---|
+| **Jobgether** | Its documented jobs API (`/api/v1/jobs`, allowed in its `robots.txt`): keyword × country, hybrid included. | No descriptions in the list, and offer pages refuse automated requests, so screening uses title, location, seniority and salary. |
+| **InfoJobs** | Official API (`/api/9/offer` and `/api/9/offer/{id}`), HTTP Basic auth with the person's own free app. | Used when Spain is the person's country or a relocation country. Only offers with a matching title get their full text. |
+| **Relocate.me** | The job sitemap, then the JobPosting JSON-LD of pages in the relocation countries (both allowed by `robots.txt`; `/api/` is not used). | The sitemap lists only the current jobs, a few dozen. |
+
 ## Considered and left out
 
-- **Tecnoempleo** (Spanish tech board): its `robots.txt` disallows the RSS endpoint.
-- **Relocate.me:** no public feed or API.
+- **Tecnoempleo** (Spanish tech board): its `robots.txt` disallows Claude and Anthropic agents entirely,
+  and the RSS endpoint for everyone.
+- **Joppy:** a reverse-recruiting platform (companies contact candidates). It has only a few dozen public
+  job pages and no structured data. Making a profile there is the way to use it.
 - **Arbeitnow:** almost all of its jobs are German-language DACH roles.
-- **InfoJobs:** the API needs an approved developer app. Worth adding if one is approved.
 - **Hard-coded visa salary thresholds:** they change and depend on the route, so `min_salary` is the
   person's own figure.
 
@@ -30,6 +39,5 @@ the visa check, Jobicy, Adzuna and company boards.
 - Employment type and must-haves (milestone 2 in the spec).
 - Re-check the suggested-employer list from time to time. Boards move, and `CompanyBoards` health
   shows failures.
-- InfoJobs, once a developer app is approved.
 - The library stub (`apps-script/Stub.gs`) has no entry point for `onEdit`. Library mode would need
   one. Pasted-code mode, the supported setup, works as is.

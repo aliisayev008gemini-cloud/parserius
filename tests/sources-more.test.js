@@ -47,7 +47,7 @@ test('Jobgether: list data becomes the job; a bad location fails only its own se
 test('InfoJobs: needs an app; with one, it searches, fetches full text for kept titles and sends Basic auth', () => {
   let l = lib({}, { sources_enabled: 'InfoJobs' });
   l.call('fetchBoards');
-  assert.match(JSON.parse(l.props.getProperty('SOURCE_HEALTH')).InfoJobs, /^no key/);
+  assert.match(JSON.parse(l.props.getProperty('SOURCE_HEALTH')).InfoJobs, /^skipped: no InfoJobs app/);
 
   const routes = {
     'https://api.infojobs.net/api/9/offer/abc': { body: { description: 'Buscamos un/a científico de datos.', minRequirements: 'Python, SQL', desiredRequirements: 'Spark' } },

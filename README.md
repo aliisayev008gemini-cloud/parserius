@@ -222,7 +222,7 @@ Everything you normally need is in the dashboard's **Preferences**. **Preference
 | `batch_size` | Jobs the AI checks per run (every 15 min) | `15` |
 | `letter_max_words` / `signature` / `letter_extra_points` | Cover letter length, name under it, extra instructions | `170` / `Your Name` / empty |
 | `max_age_days` | Older jobs are skipped | `7` |
-| `sources_enabled` | Which job boards to fetch | all ten: Remotive, RemoteOK, WeWorkRemotely, Himalayas, Jobicy, Jobgether, Adzuna, InfoJobs, RelocateMe, CompanyBoards. Adzuna and InfoJobs need free keys (Connection). |
+| `sources_enabled` | Which job boards to fetch | all ten: Remotive, RemoteOK, WeWorkRemotely, Himalayas, Jobicy, Jobgether, Adzuna, InfoJobs, RelocateMe, CompanyBoards. Adzuna and InfoJobs only run if you already have API access (Connection); without it they are skipped. |
 | Rule overrides (`title_include`, `location_deny`, …) | Regexes; **empty = generated from your preferences** | empty |
 
 The **LinkedIn** section has the session limits: jobs per session, breaks, sessions per day, jobs per day, active hours, pages per search, auto-continue, and newest first.

@@ -21,7 +21,7 @@ the visa check, Jobicy, Adzuna and company boards.
 | Source | How | Notes |
 |---|---|---|
 | **Jobgether** | Its documented jobs API (`/api/v1/jobs`, allowed in its `robots.txt`): keyword × country, hybrid included. | No descriptions in the list, and offer pages refuse automated requests, so screening uses title, location, seniority and salary. |
-| **InfoJobs** | Official API (`/api/9/offer` and `/api/9/offer/{id}`), HTTP Basic auth with the person's own free app. | Used when Spain is the person's country or a relocation country. Only offers with a matching title get their full text. |
+| **InfoJobs** | Official API (`/api/9/offer` and `/api/9/offer/{id}`), HTTP Basic auth with the person's own app. App registration may be closed, and `robots.txt` disallows the search pages, so there's no fallback. | Used when Spain is the person's country or a relocation country. Only offers with a matching title get their full text. |
 | **Relocate.me** | The job sitemap, then the JobPosting JSON-LD of pages in the relocation countries (both allowed by `robots.txt`; `/api/` is not used). | The sitemap lists only the current jobs, a few dozen. |
 
 ## Considered and left out

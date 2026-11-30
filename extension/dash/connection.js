@@ -79,7 +79,7 @@ window.Sections.connection = {
     const azId = el('input', { placeholder: 'Application ID', autocomplete: 'off' });
     const azKey = el('input', { type: 'password', placeholder: 'Application key', autocomplete: 'off' });
     const azMsg = el('div', { class: 'muted' }, 'Adzuna: ' + (info.adzunaSet ? 'key set.' : 'no key.') +
-      ' Optional. Adzuna gathers jobs from local job sites in your relocation countries (e.g. Spain). Get a free key at developer.adzuna.com.');
+      ' Optional, only if you have Adzuna API access (developer.adzuna.com). Adzuna gathers jobs from local job sites in your relocation countries (e.g. Spain).');
     const saveAdzuna = async (adzunaAppId, adzunaAppKey) => {
       const r = await ctx.api('setSourceKeys', { adzunaAppId, adzunaAppKey });
       azId.value = ''; azKey.value = '';
@@ -101,7 +101,7 @@ window.Sections.connection = {
     const ijSecret = el('input', { type: 'password', placeholder: 'Client Secret', autocomplete: 'off' });
     const ijMsg = el('div', { class: 'muted' }, 'InfoJobs: ' + (info.infojobsSet ? 'app set.' : 'no app.') +
       ' Optional. InfoJobs is Spain\'s largest job site; used when Spain is where you live or want to move. ' +
-      'Log in at developer.infojobs.net, create an app (free), and paste its Client ID and Client Secret.');
+      'Only if you already have an app at developer.infojobs.net (new registrations may be closed): paste its Client ID and Client Secret.');
     const saveInfoJobs = async (infojobsClientId, infojobsClientSecret) => {
       const r = await ctx.api('setSourceKeys', { infojobsClientId, infojobsClientSecret });
       ijId.value = ''; ijSecret.value = '';

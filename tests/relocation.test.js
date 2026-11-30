@@ -313,7 +313,7 @@ test('fetchBoards reads Jobicy, Adzuna and company boards into jobs', () => {
 test('Adzuna without a key is skipped quietly; an Adzuna error never shows the key', () => {
   let lib = sourcesLib({ 'https://jobicy.com/api/jobs': { body: { jobs: [] } } });
   lib.call('fetchBoards');
-  assert.match(JSON.parse(lib.props.getProperty('SOURCE_HEALTH')).Adzuna, /^no key/);
+  assert.match(JSON.parse(lib.props.getProperty('SOURCE_HEALTH')).Adzuna, /^skipped: no Adzuna API key/);
   assert.ok(!lib.fetches.some(f => f.url.includes('adzuna')));
 
   lib = sourcesLib({ 'https://jobicy.com/api/jobs': { body: { jobs: [] } }, 'https://api.adzuna.com/': { code: 401, body: 'nope' } },

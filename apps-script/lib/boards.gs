@@ -90,10 +90,10 @@ function fetchBoards(ctx) {
     ['WeWorkRemotely', fetchWWR_, q.wwr], ['Himalayas', fetchHimalayas_, q.himalayas],
     ['Jobicy', fetchJobicy_, q.jobicy],
     ['Adzuna', qs => fetchAdzuna_(qs, adzunaId, adzunaKey, Number(s.max_age_days) || 7), q.adzuna,
-      !(adzunaId && adzunaKey) && 'no key (optional: add a free Adzuna key in Connection)'],
+      !(adzunaId && adzunaKey) && 'skipped: no Adzuna API key (only if you have one; add it in Connection)'],
     ['Jobgether', fetchJobgether_, q.jobgether],
     ['InfoJobs', qs => fetchInfoJobs_(qs, ijId, ijSecret, Number(s.max_age_days) || 7, keep), q.infojobs,
-      !(ijId && ijSecret) && 'no key (optional: register a free app at developer.infojobs.net, then add it in Connection)'],
+      !(ijId && ijSecret) && 'skipped: no InfoJobs app (only if you already have one; add it in Connection)'],
     ['RelocateMe', qs => fetchRelocateMe_(qs, keep), q.relocateme],
     ['CompanyBoards', qs => fetchCompanyBoards_(rotate_(qs, cursor), t => titleRe.test(String(t || '')), started + FETCH_BUDGET_MS, now), q.companies],
   ];
@@ -249,7 +249,7 @@ function fetchJobicy_(queries) {
 }
 
 /**
- * Jobs from adzuna.com (an aggregator of local job sites) in your relocation countries. Needs a free key
+ * Jobs from adzuna.com (an aggregator of local job sites) in your relocation countries. Needs an Adzuna API key
  * (developer.adzuna.com). Descriptions are short snippets. Errors never include the URL, because it holds the key.
  */
 function fetchAdzuna_(queries, appId, appKey, maxAgeDays) {
@@ -417,8 +417,8 @@ function infojobsWorkplace_(v) {
 }
 
 /**
- * InfoJobs (Spain's largest job site), official API. Needs the client ID and secret of a free app
- * registered at developer.infojobs.net. Only offers whose title passes keepTitle get their full text.
+ * InfoJobs (Spain's largest job site), official API. Needs the client ID and secret of an app registered at
+ * developer.infojobs.net (registration may be closed; the site's robots.txt disallows scraping its search pages). Only offers whose title passes keepTitle get their full text.
  */
 function fetchInfoJobs_(queries, clientId, clientSecret, maxAgeDays, keepTitle) {
   const headers = { Accept: 'application/json', Authorization: 'Basic ' + Utilities.base64Encode(clientId + ':' + clientSecret) };

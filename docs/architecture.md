@@ -51,8 +51,8 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
    - `fetchBoards` runs every 6 hours. It builds search queries from the person's roles
      (`boardQueries_`, at most 4 per board) and fetches the job boards: Remotive, RemoteOK, We Work
      Remotely, Himalayas, Jobicy (remote, by country), Jobgether (its documented jobs API; list data
-     only, no descriptions), Adzuna (local job sites in the relocation countries; optional free key),
-     InfoJobs (official API, when Spain is involved; needs the person's own free app), Relocate.me (job
+     only, no descriptions), Adzuna (local job sites in the relocation countries; only with an API key),
+     InfoJobs (official API, when Spain is involved; only with an existing InfoJobs app; registration may be closed), Relocate.me (job
      sitemap + the pages' JobPosting data, relocation countries only) and the company career boards
      listed in `company_boards`
      (Greenhouse, Lever and Ashby public APIs; only titles matching your roles are kept, up to 25

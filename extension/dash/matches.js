@@ -7,6 +7,8 @@ window.Sections.matches = {
     const count = el('span', null, r.ok ? `(${r.total} open)` : '');
     root.appendChild(el('h1', null, 'Matches', count, el('span', { class: 'spacer' }), ...runButtons(ctx)));
     if (!r.ok) { root.appendChild(el('div', { class: 'banner', text: r.error })); return; }
+    const apps = await ctx.api('applications');
+    if (apps.ok) root.appendChild(applicationsCard(apps, ctx));
     if (!r.jobs.length) {
       root.appendChild(el('div', { class: 'card muted' }, 'No open matches yet. New jobs are checked every 15 minutes.'));
       return;
@@ -15,6 +17,41 @@ window.Sections.matches = {
     r.jobs.forEach(job => root.appendChild(matchCard(job, ctx, () => { open--; count.textContent = `(${open} open)`; })));
   },
 };
+
+/** Your pipeline (applied / interview / offer / rejected) and the applications to follow up on. */
+function applicationsCard(apps, ctx) {
+  const c = apps.counts;
+  const card = el('div', { class: 'card' },
+    el('h2', null, 'Your applications'),
+    el('div', { class: 'muted' }, `Applied ${c.applied} · interview ${c.interview} · offer ${c.offer} · rejected ${c.rejected}`));
+  if (!apps.followUps.length) return card;
+  card.appendChild(el('div', { style: 'margin-top:8px' },
+    el('strong', null, `Follow up (${apps.followUps.length})`),
+    el('span', { class: 'muted' }, ` — applied ${apps.followUpDays}+ days ago with no news. A short, polite message to the recruiter or hiring manager often gets a reply.`)));
+  apps.followUps.forEach(job => {
+    const link = safeUrl(job.url);
+    const days = Math.floor((Date.now() - Date.parse(job.statusDate)) / 86400000);
+    const row = el('div', { class: 'row' },
+      el('span', null, `${job.title} · ${job.company} — ${days} days`),
+      link ? el('a', { href: link, target: '_blank', rel: 'noopener noreferrer' }, el('button', null, 'Open job')) : null,
+      el('button', { onclick: async () => {
+        const r = await ctx.api('updateJob', { id: job.id, followedUp: true });
+        if (!r.ok) { ctx.toast(r.error, 'bad'); return; }
+        row.remove();
+        ctx.toast('Noted. It comes back here if there is still no news.');
+      } }, 'Followed up'),
+      el('button', { onclick: async () => {
+        const r = await ctx.api('updateJob', { id: job.id, myStatus: 'interview' });
+        if (r.ok) { row.remove(); ctx.toast('Marked as interview. Good luck!'); }
+      } }, 'Interview'),
+      el('button', { onclick: async () => {
+        const r = await ctx.api('updateJob', { id: job.id, myStatus: 'rejected' });
+        if (r.ok) { row.remove(); ctx.toast('Marked as rejected.'); }
+      } }, 'Rejected'));
+    card.appendChild(row);
+  });
+  return card;
+}
 
 /** "Fetch job boards now" and "Run AI now" (they start within about a minute). */
 function runButtons(ctx) {

@@ -226,3 +226,18 @@ function showConnectCode(ctx) {
   ).setWidth(520).setHeight(260);
   ui.showModalDialog(html, 'Connect the extension');
 }
+
+/**
+ * Simple trigger: when you change "My status" in the Jobs tab by hand, stamp "Status date"
+ * (the dashboard does the same), so follow-ups also work for edits made in the sheet.
+ */
+function onEdit(e) {
+  try {
+    const r = e && e.range;
+    if (!r || r.getSheet().getName() !== TABS.JOBS) return;
+    const col = C['My status'];
+    if (r.getColumn() > col || r.getLastColumn() < col) return;
+    const sh = r.getSheet();
+    for (let row = Math.max(2, r.getRow()); row <= r.getLastRow(); row++) sh.getRange(row, C['Status date']).setValue(new Date());
+  } catch (err) { /* never block an edit */ }
+}

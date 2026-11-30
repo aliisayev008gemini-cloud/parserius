@@ -40,6 +40,7 @@ const DEFAULT_SETTINGS = [
   ['batch_size', '15', 'How many NEW jobs the AI checks per run (runs every 15 min).'],
   ['letter_max_words', '170', 'Cover letter length limit.'],
   ['letter_extra_points', '', 'Extra instructions for every letter.'],
+  ['follow_up_days', '7', 'Days after applying with no news before a job shows under "Follow up" in the dashboard.'],
   ['letter_language', 'auto', 'Language of cover letters: auto (the language the job posting is written in), or a language name, e.g. English.'],
   ['signature', 'Your Name', 'Name under the letter. Add links on new lines if you want (LinkedIn, GitHub).'],
   ['daily_ai_budget_usd', '0.50', 'AI stops for the day once this much (USD) was spent today.'],

@@ -16,6 +16,7 @@ const ACTIONS = {
   getRules: apiGetRules_,
   getPreferences: apiGetPreferences_,
   getProfile: apiGetProfile_,
+  applications: apiApplications_,
   updateJob: apiUpdateJob_,
   regenerateLetter: apiRegenerateLetter_,
   savePreferences: apiSavePreferences_,
@@ -31,7 +32,7 @@ const ACTIONS = {
 };
 
 const MY_STATUSES = ['', 'applied', 'skip', 'interview', 'rejected', 'offer'];
-const NUMBER_SETTINGS = ['min_salary', 'candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
+const NUMBER_SETTINGS = ['follow_up_days', 'min_salary', 'candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
 const YES_NO_SETTINGS = ['needs_visa_sponsorship', 'visa_not_mentioned_ok'];
 const CV_MAX_CHARS = 50000;
 
@@ -195,6 +196,23 @@ function apiGetPreferences_(body, ctx) {
   };
 }
 
+/** Your application pipeline: counts per status, and applications waiting longer than follow_up_days. */
+function apiApplications_(body, ctx) {
+  const s = getSettings_(ctx);
+  const days = Number(s.follow_up_days) || 7;
+  const now = Date.now();
+  const counts = { applied: 0, interview: 0, offer: 0, rejected: 0 };
+  const followUps = [];
+  readJobRows_(ctx).map(jobView_).forEach(j => {
+    const st = String(j.myStatus || '').toLowerCase();
+    if (counts[st] !== undefined) counts[st]++;
+    const since = j.statusDate ? Date.parse(j.statusDate) : NaN;
+    if (st === 'applied' && !isNaN(since) && now - since >= days * 86400000) followUps.push(j);
+  });
+  followUps.sort((a, b) => Date.parse(a.statusDate) - Date.parse(b.statusDate)); // waiting longest first
+  return { ok: true, counts, followUps: followUps.slice(0, 50), followUpDays: days };
+}
+
 function apiGetProfile_(body, ctx) {
   const sh = ctx.ss.getSheetByName(TABS.PROFILE);
   return { ok: true, cv: sh ? String(sh.getRange('A2').getValue() || '') : '' };
@@ -210,7 +228,18 @@ function apiUpdateJob_(body, ctx) {
     const row = findJobRow_(ctx, body.id);
     if (row === -1) return { ok: false, error: 'not found' };
     const sh = sheet_(ctx, TABS.JOBS);
-    if (body.myStatus !== undefined) sh.getRange(row, C['My status']).setValue(String(body.myStatus));
+    if (body.myStatus !== undefined) {
+      const before = String(sh.getRange(row, C['My status']).getValue() || '');
+      sh.getRange(row, C['My status']).setValue(String(body.myStatus));
+      if (before !== String(body.myStatus)) sh.getRange(row, C['Status date']).setValue(new Date());
+    }
+    if (body.followedUp) {
+      // restart the follow-up clock and leave a trace in the notes
+      sh.getRange(row, C['Status date']).setValue(new Date());
+      const notes = String(sh.getRange(row, C['Notes']).getValue() || '');
+      const line = 'Followed up on ' + today_(ctx);
+      if (body.notes === undefined) sh.getRange(row, C['Notes']).setValue(safe_(notes ? notes + '\n' + line : line));
+    }
     if (body.notes !== undefined) sh.getRange(row, C['Notes']).setValue(safe_(body.notes));
     if (body.letter !== undefined) sh.getRange(row, C['Cover letter']).setValue(safe_(body.letter));
     return { ok: true };

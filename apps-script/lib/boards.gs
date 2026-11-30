@@ -83,18 +83,28 @@ function fetchBoards(ctx) {
     ['Jobicy', fetchJobicy_, q.jobicy],
     ['Adzuna', qs => fetchAdzuna_(qs, adzunaId, adzunaKey, Number(s.max_age_days) || 7), q.adzuna,
       !(adzunaId && adzunaKey) && 'no key (optional: add a free Adzuna key in Connection)'],
-    ['CompanyBoards', qs => fetchCompanyBoards_(qs, t => titleRe.test(String(t || ''))), q.companies],
+    ['CompanyBoards', qs => fetchCompanyBoards_(rotate_(qs, cursor), t => titleRe.test(String(t || '')), started + FETCH_BUDGET_MS, now), q.companies],
   ];
-  const all = [], summary = [], health = {};
+  // Apps Script stops a run after 6 minutes: every source is saved as soon as it is fetched, company
+  // boards stop at the time budget, and the next run continues with the boards that were left.
+  const now = () => (ctx.now ? ctx.now() : Date.now());
+  const started = now();
+  const cursor = Number(ctx.props.getProperty('BOARD_CURSOR') || 0) % Math.max(1, q.companies.length);
+  const summary = [], health = {};
+  const total = { added: 0, skipped: 0, dupes: 0, revived: 0, reasons: {} };
   sources.forEach(([name, fn, queries, unavailable]) => {
     if (enabled.indexOf(name.toLowerCase()) === -1) return;
     if (unavailable) { health[name] = unavailable; return; }
     if (!queries.length) { health[name] = 'no matching queries'; return; }
+    if (now() - started > FETCH_BUDGET_MS) { health[name] = 'postponed to the next run (time limit)'; summary.push(`${name}: postponed`); return; }
     try {
       const res = fn(queries);
       const jobs = Array.isArray(res) ? res : res.jobs;
       const note = Array.isArray(res) ? '' : res.note;
-      all.push(...jobs);
+      if (name === 'CompanyBoards' && res.done != null) ctx.props.setProperty('BOARD_CURSOR', String((cursor + res.done) % queries.length));
+      const r = addJobs_(ctx, jobs);
+      ['added', 'skipped', 'dupes', 'revived'].forEach(k => { total[k] += r[k] || 0; });
+      Object.keys(r.reasons || {}).forEach(k => { total.reasons[k] = (total.reasons[k] || 0) + r.reasons[k]; });
       summary.push(`${name}: ${jobs.length}${note ? ' (' + note + ')' : ''}`);
       health[name] = note ? 'ok, ' + note : 'ok';
     } catch (err) {
@@ -102,12 +112,22 @@ function fetchBoards(ctx) {
       summary.push(`${name}: ERROR ${msg.slice(0, 200)}`);
       health[name] = 'error: ' + msg.slice(0, 120);
     }
+    ctx.props.setProperty('SOURCE_HEALTH', JSON.stringify(health));
   });
   ctx.props.setProperty('SOURCE_HEALTH', JSON.stringify(health));
   ctx.props.setProperty('LAST_FETCH', new Date().toISOString());
-  const res = addJobs_(ctx, all);
-  log_(ctx, 'fetchBoards', `${summary.join(' | ') || 'no sources'} → new ${res.added} (pre-skipped ${res.skipped}, sent to AI ${res.added - res.skipped}), already known ${res.dupes}`);
+  const why = Object.keys(total.reasons).sort((a, b) => total.reasons[b] - total.reasons[a]).map(k => `${k} ${total.reasons[k]}`).join(', ');
+  log_(ctx, 'fetchBoards', `${summary.join(' | ') || 'no sources'} → new ${total.added} (pre-skipped ${total.skipped}${why ? ' (' + why + ')' : ''}, ` +
+    `sent to AI ${total.added - total.skipped}), revived ${total.revived}, already known ${total.dupes}`);
   if (invalidBoards.length) log_(ctx, 'fetchBoards', 'company_boards entries not understood: ' + invalidBoards.join(', ').slice(0, 300));
+}
+
+/** Time for fetching in one run; Apps Script stops at 6 minutes and the jobs still need saving. */
+const FETCH_BUDGET_MS = 4 * 60 * 1000;
+
+/** [a, b, c, d] rotated to start at index i. */
+function rotate_(arr, i) {
+  return arr.slice(i).concat(arr.slice(0, i));
 }
 
 /** queries: [{category}] / [{search}]. Remotive asks for light use (max ~4 runs a day). */
@@ -250,8 +270,10 @@ function fetchAdzuna_(queries, appId, appKey, maxAgeDays) {
  * Every open job on the listed company career boards (Greenhouse, Lever, Ashby public APIs, no key).
  * Only titles that pass keepTitle are returned, so a big company doesn't fill the sheet with other roles.
  */
-function fetchCompanyBoards_(boards, keepTitle) {
+function fetchCompanyBoards_(boards, keepTitle, deadline, now) {
+  now = now || (() => Date.now());
   const out = [], failed = [];
+  let done = 0;
   const nice = slug => String(slug).replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   const workplace = w => {
     const t = String(w || '').toLowerCase().replace(/[\s_-]/g, '');
@@ -261,18 +283,24 @@ function fetchCompanyBoards_(boards, keepTitle) {
     const d = typeof v === 'number' ? new Date(v) : new Date(String(v || ''));
     return isNaN(d) ? '' : Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
   };
-  boards.forEach((b, i) => {
+  for (let i = 0; i < boards.length; i++) {
+    if (deadline && now() > deadline) break; // the rest waits for the next run
+    const b = boards[i];
+    done++;
     if (i) Utilities.sleep(500);
     try {
       if (b.ats === 'greenhouse') {
-        const d = getJson_(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(b.slug)}/jobs?content=true`);
-        (d.jobs || []).forEach(j => {
-          if (!keepTitle(j.title)) return;
+        // the list without descriptions is ~15x smaller; descriptions are fetched only for kept titles
+        const base = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(b.slug)}/jobs`;
+        const d = getJson_(base);
+        (d.jobs || []).filter(j => keepTitle(j.title)).slice(0, MAX_DETAILS_PER_BOARD).forEach(j => {
+          let content = '';
+          try { content = getJson_(`${base}/${encodeURIComponent(j.id)}`).content || ''; } catch (e) { content = ''; }
           out.push({
             id: `gh:${b.slug}:${j.id}`, source: 'Greenhouse', title: j.title, company: j.company_name || nice(b.slug),
             location: String((j.location && j.location.name) || ''), url: j.absolute_url || '', applyType: 'external',
             posted: date(j.first_published || j.updated_at),
-            description: htmlToText_(htmlToText_(j.content || '')), // Greenhouse sends HTML-escaped HTML
+            description: htmlToText_(htmlToText_(content)), // Greenhouse sends HTML-escaped HTML
           });
         });
       } else if (b.ats === 'lever') {
@@ -306,10 +334,15 @@ function fetchCompanyBoards_(boards, keepTitle) {
     } catch (e) {
       failed.push(`${b.ats}:${b.slug}`);
     }
-  });
-  if (failed.length && failed.length === boards.length) throw new Error('all boards failed: ' + failed.join(', ').slice(0, 150));
-  return failed.length ? { jobs: out, note: 'failed: ' + failed.join(', ').slice(0, 150) } : out;
+  }
+  if (failed.length && failed.length === done) throw new Error('all boards failed: ' + failed.join(', ').slice(0, 150));
+  const left = boards.length - done;
+  const notes = [failed.length ? 'failed: ' + failed.join(', ').slice(0, 150) : '',
+    left ? `${left} board${left === 1 ? '' : 's'} left for the next run` : ''].filter(Boolean);
+  return { jobs: out, note: notes.join('; '), done };
 }
+
+const MAX_DETAILS_PER_BOARD = 40; // full descriptions fetched per Greenhouse board per run
 
 /**
  * Suggested company career boards per relocation country (lower-case English name): employers whose public

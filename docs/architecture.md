@@ -55,9 +55,14 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
      (Greenhouse, Lever and Ashby public APIs; only titles matching your roles are kept, up to 25
      boards per run).
    - The extension adds LinkedIn jobs one at a time with the `add` action.
+   Each source is saved to the sheet as soon as it is fetched. Company boards stop after a 4-minute
+   budget and the next run continues from the board that was left (`BOARD_CURSOR`). Greenhouse lists
+   are fetched without descriptions; only jobs whose title passes `title_include` are fetched in full.
+   The Log line breaks the pre-skipped jobs down by reason (too old, level, not your role, …).
 2. **De-duplicate.** The job ID (`li:123`, `remotive:456`, …) must be new, and the same company +
    title (`sameJobKey_`: legal suffixes and gender tags ignored) must not have come from another source
-   in the last 30 days. The extension also asks
+   in the last 30 days. A known job that the free rules **skipped** (and you didn't mark) is revived as NEW
+   when it passes them now, e.g. after you loosened the levels or the age limit. The extension also asks
    the sheet (`check`) which cards are already known by ID or by `company|title`, so it doesn't
    open them.
 3. **Free rules** (`prefilter_` in `rules.gs`). Regexes generated from the preferences:

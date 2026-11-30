@@ -8,6 +8,7 @@ window.Sections.preferences = {
     if (!r.ok) { root.appendChild(el('div', { class: 'banner', text: r.error })); return; }
 
     const form = prefsToForm(r.prefs, r.catalog);
+    const savedRelocation = form.relocation;
     const errors = {}; // field → element showing its error
     const err = key => (errors[key] = el('div', { class: 'field-error' }));
     const text = (key, labelText, placeholder) => {
@@ -134,7 +135,8 @@ window.Sections.preferences = {
         return;
       }
       Object.keys(generatedEls).forEach(k => { generatedEls[k].textContent = 'generated: ' + res.generated[k]; });
-      ctx.toast('Saved. Rules updated.\nTip: Jobs → Re-apply rules updates jobs already in your sheet.');
+      if (form.relocation.trim() !== savedRelocation.trim()) { ctx.show('preferences'); } // show the suggested employers for the new country
+      ctx.toast('Saved. Rules updated. Jobs skipped earlier come back on the next fetch if they pass now.\nTip: Jobs → Re-apply rules applies stricter rules to jobs already in your sheet.');
       ctx.refreshInfo();
     } }, 'Save preferences');
     root.appendChild(el('div', { class: 'row' }, saveBtn));

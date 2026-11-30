@@ -270,6 +270,7 @@ test('fetchBoards reads Jobicy, Adzuna and company boards into jobs', () => {
     'https://api.adzuna.com/v1/api/jobs/es/search/1': { body: { results: [
       { id: '42', title: '<strong>Data Scientist</strong>', company: { display_name: 'Azco' }, location: { display_name: 'Barcelona, Cataluña' },
         redirect_url: 'https://adzuna/42', created: today + 'T08:00:00Z', description: 'Snippet' }] } },
+    'https://boards-api.greenhouse.io/v1/boards/acme/jobs/1': { body: { id: 1, content: '&lt;p&gt;We offer &lt;b&gt;visa sponsorship&lt;/b&gt;&lt;/p&gt;' } },
     'https://boards-api.greenhouse.io/v1/boards/acme/jobs': { body: { jobs: [
       { id: 1, title: 'Senior Data Scientist', company_name: 'Acme', location: { name: 'Madrid' }, absolute_url: 'https://gh/1',
         first_published: '2026-01-02T10:00:00-05:00', content: '&lt;p&gt;We offer &lt;b&gt;visa sponsorship&lt;/b&gt;&lt;/p&gt;' },

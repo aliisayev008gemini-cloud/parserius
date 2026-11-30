@@ -56,27 +56,63 @@ function addJobs_(ctx, list) {
     const sh = sheet_(ctx, TABS.JOBS);
     const s = getSettings_(ctx);
     const rules = effectiveRules_(s, ctx);
-    const existing = new Set(idColumn_(sh));
+    const ids = idColumn_(sh);
+    const existing = new Set(ids);
     const seen = recentJobKeys_(sh); // same job from another source in the last 30 days
     const rows = [];
-    let dupes = 0, skipped = 0;
+    const reasons = {};
+    let dupes = 0, skipped = 0, revived = 0;
+    let state = null; // AI status + My status columns, read only when a known job comes in
     list.forEach(j => {
       if (!j || !j.id || !j.title) return;
-      if (existing.has(j.id)) { dupes++; return; }
+      if (existing.has(j.id)) {
+        // a job the free rules skipped earlier gets another chance when it passes them now
+        // (e.g. after the preferences changed); its description was not stored, so store it now
+        const i = ids.indexOf(j.id);
+        if (i !== -1) {
+          if (!state) {
+            state = {
+              st: sh.getRange(2, C['AI status'], ids.length, 1).getValues(),
+              my: sh.getRange(2, C['My status'], ids.length, 1).getValues(),
+            };
+          }
+          if (state.st[i][0] === ST.SKIPPED && !String(state.my[i][0] || '').trim() && !prefilter_(j, rules, s)) {
+            const row = i + 2;
+            sh.getRange(row, C['AI status']).setValue(ST.NEW);
+            sh.getRange(row, C['Reason']).setValue('');
+            sh.getRange(row, C['Description']).setValue(safe_(String(j.description || '').slice(0, Number(s.description_max_chars) || 15000)));
+            state.st[i][0] = ST.NEW;
+            revived++;
+            return;
+          }
+        }
+        dupes++;
+        return;
+      }
       const key = sameJobKey_(j.company, j.title);
       const sources = key && seen[key];
       if (sources && sources.some(src => src !== String(j.source || ''))) { dupes++; return; }
       existing.add(j.id);
       if (key) (seen[key] = seen[key] || []).push(String(j.source || ''));
       const pre = prefilter_(j, rules, s);
-      if (pre) skipped++;
+      if (pre) { skipped++; const k = skipLabel_(pre); reasons[k] = (reasons[k] || 0) + 1; }
       rows.push(toRow_(j, pre, s));
     });
     if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, COLS.length).setValues(rows);
-    return { added: rows.length, dupes, skipped };
+    return { added: rows.length, dupes, skipped, revived, reasons };
   } finally {
     lock.releaseLock();
   }
+}
+
+/** A free-rule skip reason → a short label for the fetch log. */
+function skipLabel_(reason) {
+  const r = String(reason || '');
+  if (/^Posted /.test(r)) return 'too old';
+  if (/^Title is not/.test(r)) return 'not your role';
+  if (/^Title level/.test(r)) return 'level';
+  if (/^Not remote/.test(r)) return 'on-site/hybrid elsewhere';
+  return 'location';
 }
 
 const SAME_JOB_DAYS = 30;

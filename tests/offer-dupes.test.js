@@ -26,7 +26,7 @@ test('the same job from another source within 30 days is a duplicate', () => {
   const { add, job } = dupLib();
   assert.equal(add([job('li:1', 'LinkedIn')]).added, 1);
   const r = add([job('gh:acme:9', 'Greenhouse', { company: 'Acme S.L.', title: 'Data Scientist (m/f/d)' })]);
-  assert.deepEqual(r, { added: 0, dupes: 1, skipped: 0 });
+  assert.deepEqual([r.added, r.dupes, r.skipped], [0, 1, 0]);
 });
 
 test('two postings with the same title on one source are both kept (e.g. two cities)', () => {
@@ -36,7 +36,8 @@ test('two postings with the same title on one source are both kept (e.g. two cit
 
 test('within one batch, the second source is the duplicate', () => {
   const { add, job } = dupLib();
-  assert.deepEqual(add([job('jobicy:1', 'Jobicy'), job('adzuna:1', 'Adzuna')]), { added: 1, dupes: 1, skipped: 0 });
+  const r = add([job('jobicy:1', 'Jobicy'), job('adzuna:1', 'Adzuna')]);
+  assert.deepEqual([r.added, r.dupes, r.skipped], [1, 1, 0]);
 });
 
 test('an old row (over 30 days) does not block a new posting; unknown companies are never merged', () => {

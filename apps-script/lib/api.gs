@@ -22,7 +22,6 @@ const ACTIONS = {
   savePreferences: apiSavePreferences_,
   saveProfile: apiSaveProfile_,
   setKey: apiSetKey_,
-  setSourceKeys: apiSetSourceKeys_,
   testModels: apiTestModels_,
   retryErrors: apiRetryErrors_,
   reapplyRules: apiReapplyRules_,
@@ -107,8 +106,6 @@ function apiInfo_(body, ctx) {
     lastAi: ctx.props.getProperty('LAST_AI') || '',
     schedule: ctx.script.getProjectTriggers().some(t => t.getHandlerFunction() === 'processNewJobs'),
     keySet: !!ctx.props.getProperty('OPENROUTER_KEY'),
-    adzunaSet: !!(ctx.props.getProperty('ADZUNA_APP_ID') && ctx.props.getProperty('ADZUNA_APP_KEY')),
-    infojobsSet: !!(ctx.props.getProperty('INFOJOBS_CLIENT_ID') && ctx.props.getProperty('INFOJOBS_CLIENT_SECRET')),
     prefsComplete: preferencesComplete_(s),
     costToday: todaysCost_(ctx),
     budget: dailyBudget_(s),
@@ -301,39 +298,6 @@ function apiSetKey_(body, ctx) {
   if (!/^sk-or-/.test(key)) return { ok: false, error: 'That does not look like an OpenRouter key (it starts with sk-or-).' };
   ctx.props.setProperty('OPENROUTER_KEY', key);
   return { ok: true };
-}
-
-/**
- * Write-only, like the OpenRouter key. Send the Adzuna pair (adzunaAppId, adzunaAppKey) or the InfoJobs pair
- * (infojobsClientId, infojobsClientSecret); a pair sent empty is removed.
- */
-function apiSetSourceKeys_(body, ctx) {
-  if (body.infojobsClientId !== undefined || body.infojobsClientSecret !== undefined) {
-    const cid = String(body.infojobsClientId || '').trim(), sec = String(body.infojobsClientSecret || '').trim();
-    if (!cid && !sec) {
-      ctx.props.deleteProperty('INFOJOBS_CLIENT_ID');
-      ctx.props.deleteProperty('INFOJOBS_CLIENT_SECRET');
-      return { ok: true, infojobsSet: false };
-    }
-    if (!/^[A-Za-z0-9._-]{8,128}$/.test(cid) || !/^[A-Za-z0-9._-]{8,256}$/.test(sec)) {
-      return { ok: false, error: 'Paste both the InfoJobs Client ID and Client Secret of your app.' };
-    }
-    ctx.props.setProperty('INFOJOBS_CLIENT_ID', cid);
-    ctx.props.setProperty('INFOJOBS_CLIENT_SECRET', sec);
-    return { ok: true, infojobsSet: true };
-  }
-  const id = String(body.adzunaAppId || '').trim(), key = String(body.adzunaAppKey || '').trim();
-  if (!id && !key) {
-    ctx.props.deleteProperty('ADZUNA_APP_ID');
-    ctx.props.deleteProperty('ADZUNA_APP_KEY');
-    return { ok: true, adzunaSet: false };
-  }
-  if (!/^[A-Za-z0-9]{4,64}$/.test(id) || !/^[A-Za-z0-9]{8,64}$/.test(key)) {
-    return { ok: false, error: 'Paste both the Adzuna Application ID and the Application key (letters and digits only).' };
-  }
-  ctx.props.setProperty('ADZUNA_APP_ID', id);
-  ctx.props.setProperty('ADZUNA_APP_KEY', key);
-  return { ok: true, adzunaSet: true };
 }
 
 function apiTestModels_(body, ctx) {

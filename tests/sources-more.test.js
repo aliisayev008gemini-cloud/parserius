@@ -1,5 +1,5 @@
 'use strict';
-// Jobgether, InfoJobs and Relocate.me.
+// Jobgether, Relocate.me and Teamtailor.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadLib, settingsWith } = require('./helpers/gas');
@@ -17,14 +17,12 @@ function lib(routes, prefs, props) {
 const rowsOf = l => { const C = l.g('C'); return l.values('Jobs').slice(1).map(r => ({ id: r[0], title: r[C['Title'] - 1], location: r[C['Location'] - 1],
   company: r[C['Company'] - 1], status: r[C['AI status'] - 1], description: r[C['Description'] - 1], url: r[C['Job URL'] - 1] })); };
 
-test('queries: Jobgether by country, InfoJobs only for Spain, Relocate.me by relocation country', () => {
+test('queries: Jobgether by country, Relocate.me by relocation country', () => {
   const l = loadLib();
   const q = l.g('boardQueries_')(settingsWith(l, MOVER));
   assert.deepEqual(q.jobgether.slice(0, 2), [{ keyword: 'data scientist', location: 'spain' }, { keyword: 'data scientist', location: 'georgia' }]);
-  assert.deepEqual(q.infojobs, ['data scientist', 'machine learning', 'data science']);
   assert.deepEqual(q.relocateme, ['spain']);
   const elsewhere = l.g('boardQueries_')(settingsWith(l, { ...MOVER, relocation_countries: 'Portugal' }));
-  assert.deepEqual(elsewhere.infojobs, []);
   assert.deepEqual(elsewhere.relocateme, ['portugal']);
 });
 
@@ -44,53 +42,43 @@ test('Jobgether: list data becomes the job; a bad location fails only its own se
   assert.match(JSON.parse(l.props.getProperty('SOURCE_HEALTH')).Jobgether, /^ok, \d of \d searches failed$/);
 });
 
-test('InfoJobs: needs an app; with one, it searches, fetches full text for kept titles and sends Basic auth', () => {
-  let l = lib({}, { sources_enabled: 'InfoJobs' });
-  l.call('fetchBoards');
-  assert.match(JSON.parse(l.props.getProperty('SOURCE_HEALTH')).InfoJobs, /^skipped: no InfoJobs app/);
-
-  const routes = {
-    'https://api.infojobs.net/api/9/offer/abc': { body: { description: 'Buscamos un/a científico de datos.', minRequirements: 'Python, SQL', desiredRequirements: 'Spark' } },
-    'https://api.infojobs.net/api/9/offer?': { body: { offers: [
-      { id: 'abc', title: 'Científico de Datos', city: 'Madrid', province: { id: 33, value: 'Madrid' }, link: 'https://www.infojobs.net/x/of-iabc',
-        author: { name: 'Acme Analytics' }, published: today + 'T08:00:00.000Z', teleworking: { id: 2, value: 'Híbrido' }, salaryDescription: '40.000€ - 50.000€ Bruto/año' },
-      { id: 'zzz', title: 'Camarero/a', city: 'Madrid', province: { value: 'Madrid' }, author: { name: 'Bar' } }] } },
-  };
-  l = lib(routes, { sources_enabled: 'InfoJobs', max_age_days: '30' }, { INFOJOBS_CLIENT_ID: 'clientid123', INFOJOBS_CLIENT_SECRET: 'secretsecret' });
-  l.call('fetchBoards');
-  const rows = rowsOf(l);
-  assert.deepEqual(rows.map(r => r.id), ['infojobs:abc']);
-  assert.equal(rows[0].location, 'Madrid, Spain (hybrid)');
-  assert.equal(rows[0].company, 'Acme Analytics');
-  assert.equal(rows[0].status, 'NEW'); // hybrid in Spain is a relocation job
-  assert.match(rows[0].description, /científico de datos[\s\S]*Requirements:\nPython, SQL[\s\S]*Nice to have:\nSpark[\s\S]*Salary: 40.000€/);
-  const search = l.fetches.find(f => f.url.startsWith('https://api.infojobs.net/api/9/offer?'));
-  assert.match(search.url, /sinceDate=ANY/);
-  assert.equal(search.params.headers.Authorization, 'Basic ' + Buffer.from('clientid123:secretsecret').toString('base64'));
-  assert.ok(!l.fetches.some(f => /offer\/zzz/.test(f.url))); // other roles: no detail call
-});
-
-test('InfoJobs: a rejected app is reported without the secret', () => {
-  const l = lib({ 'https://api.infojobs.net/': { code: 401, body: { error: '102' } } }, { sources_enabled: 'InfoJobs' },
-    { INFOJOBS_CLIENT_ID: 'clientid123', INFOJOBS_CLIENT_SECRET: 'secretsecret' });
-  l.call('fetchBoards');
-  const health = l.props.getProperty('SOURCE_HEALTH');
-  assert.match(health, /check the InfoJobs client ID and secret/);
-  assert.ok(!health.includes('secretsecret') && !JSON.stringify(l.values('Log')).includes('secretsecret'));
-});
-
-test('setSourceKeys stores the InfoJobs app write-only', () => {
-  const l = lib({}, {});
-  assert.equal(l.g('apiSetSourceKeys_')({ infojobsClientId: 'x', infojobsClientSecret: 'y' }, l.ctx).ok, false);
-  assert.deepEqual(l.g('apiSetSourceKeys_')({ infojobsClientId: 'clientid123', infojobsClientSecret: 'secretsecret' }, l.ctx), { ok: true, infojobsSet: true });
-  assert.equal(l.g('apiInfo_')({}, l.ctx).infojobsSet, true);
-  assert.equal(l.g('apiInfo_')({}, l.ctx).adzunaSet, false); // the Adzuna pair is untouched
-  assert.deepEqual(l.g('apiSetSourceKeys_')({ infojobsClientId: '', infojobsClientSecret: '' }, l.ctx), { ok: true, infojobsSet: false });
-  assert.ok(l.g('SHEET_PRIVATE_PROPS').includes('INFOJOBS_CLIENT_SECRET'));
-});
-
 const page = posting => `<html><head><script type="application/ld+json">{"@type":"BreadcrumbList"}</script>
 <script type="application/ld+json">${JSON.stringify(posting)}</script></head><body>…</body></html>`;
+
+const RSS = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations"><channel><title>Acme Spain</title><description>Open Roles</description>
+<item><title>Data Scientist</title><description>&lt;p&gt;We offer &lt;b&gt;relocation support&lt;/b&gt;.&lt;/p&gt;</description>
+<pubDate>Mon, 16 Nov 2026 11:56:22 +0100</pubDate><link>https://jobs.acme.es/jobs/1-data-scientist</link><remoteStatus>hybrid</remoteStatus>
+<guid>g-1</guid><tt:locations><tt:location><tt:name>HQ</tt:name><tt:city>Madrid</tt:city><tt:country>Spain</tt:country></tt:location>
+<tt:location><tt:name>BCN</tt:name><tt:city>Barcelona</tt:city><tt:country>Spain</tt:country></tt:location>
+<tt:location><tt:name>HQ again</tt:name><tt:city>Madrid</tt:city><tt:country>Spain</tt:country></tt:location></tt:locations></item>
+<item><title>Customer Support Agent</title><description>x</description><link>https://jobs.acme.es/jobs/2</link><guid>g-2</guid></item>
+</channel></rss>`;
+
+test('Teamtailor: board names and URLs are understood', () => {
+  const l = loadLib();
+  const r = l.g('parseCompanyBoards_')('teamtailor:Acme, https://seedtag.teamtailor.com/jobs');
+  assert.deepEqual(r.boards, [{ ats: 'teamtailor', slug: 'acme' }, { ats: 'teamtailor', slug: 'seedtag' }]);
+  assert.deepEqual(r.invalid, []);
+});
+
+test('Teamtailor: the RSS feed gives title, company, places, workplace and full text; old postings are kept', () => {
+  const l = lib({ 'https://acme.teamtailor.com/jobs.rss': { body: RSS } }, { sources_enabled: 'CompanyBoards', company_boards: 'teamtailor:acme' });
+  l.call('fetchBoards');
+  const rows = rowsOf(l);
+  assert.deepEqual(rows.map(r => r.id), ['tt:acme:g-1']);
+  assert.equal(rows[0].company, 'Acme Spain');
+  assert.equal(rows[0].location, 'Madrid, Spain / Barcelona, Spain (hybrid)');
+  assert.equal(rows[0].url, 'https://jobs.acme.es/jobs/1-data-scientist');
+  assert.equal(rows[0].status, 'NEW'); // posted two weeks ago, still open on the board
+  assert.match(rows[0].description, /We offer relocation support\./);
+});
+
+test('Spain suggestions include Teamtailor employers', () => {
+  const l = loadLib();
+  const boards = l.g('companySuggestions_')(settingsWith(l, MOVER)).map(x => x.board);
+  assert.ok(boards.includes('teamtailor:idealista'));
+});
 
 test('Relocate.me: only job pages in relocation countries are read, from their JobPosting data', () => {
   const l = lib({
@@ -117,5 +105,5 @@ test('upgrade: the previous default source list gets the newest sources', () => 
   const l = loadLib({ sheets: { Settings: [['Key', 'Value', 'What it does'],
     ['sources_enabled', 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Adzuna,CompanyBoards', '']] }, props: { SOURCES_SCHEMA: '3' } });
   assert.equal(l.g('migrate_')(l.ctx).sourcesAdded, true);
-  assert.match(l.g('getSettings_')(l.ctx).sources_enabled, /Jobgether.*InfoJobs.*RelocateMe/);
+  assert.match(l.g('getSettings_')(l.ctx).sources_enabled, /Jobgether.*RelocateMe/);
 });

@@ -13,8 +13,7 @@ test('author queries reproduce today', () => {
     wwr: ['remote-devops-sysadmin-jobs'],
     himalayas: ['devops', 'sre', 'mlops', 'platform engineer'],
   });
-  // no relocation countries: Adzuna has nothing to search, Jobicy searches where the person lives
-  assert.deepEqual(q.adzuna, []);
+  // no relocation countries: Jobicy searches where the person lives
   assert.deepEqual(q.jobicy[0], { geo: 'azerbaijan', tag: 'devops' });
 });
 

@@ -119,8 +119,8 @@ From the design spec (section 8):
    - **built (branch `feature/m2-relocation`):**
      - relocation countries: on-site and hybrid jobs there count, with a visa-sponsorship check
      - data science and AI roles: an AI / LLM family, Spanish titles
-     - new sources: Jobicy, Jobgether, Adzuna and InfoJobs (optional keys), Relocate.me and company career
-       boards (Greenhouse, Lever, Ashby)
+     - new sources: Jobicy, Jobgether, Relocate.me and company career boards (Greenhouse, Lever, Ashby,
+       Teamtailor); none needs a key
      - LinkedIn searches per relocation country
      - suggested Spain employers (verified company boards), fit score and CV tips, ranking,
        employer country and salary with a salary floor, letters in the posting's language,

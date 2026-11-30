@@ -195,30 +195,13 @@ test('savePreferences accepts yes/no for the visa answers only', () => {
   assert.equal(save({ relocation_countries: 'Spain', company_boards: 'greenhouse:acme' }).ok, true);
 });
 
-test('setSourceKeys stores the Adzuna key write-only; info reports only whether it is set', () => {
-  const lib = loadLib();
-  lib.call('setup');
-  assert.equal(lib.g('apiSetSourceKeys_')({ adzunaAppId: 'abc123', adzunaAppKey: 'x' }, lib.ctx).ok, false);
-  const r = lib.g('apiSetSourceKeys_')({ adzunaAppId: 'abcd1234', adzunaAppKey: '0123456789abcdef' }, lib.ctx);
-  assert.deepEqual(r, { ok: true, adzunaSet: true });
-  assert.equal(lib.props.getProperty('ADZUNA_APP_KEY'), '0123456789abcdef');
-  const info = lib.g('apiInfo_')({}, lib.ctx);
-  assert.equal(info.adzunaSet, true);
-  assert.ok(!JSON.stringify(info).includes('0123456789abcdef'));
-  assert.deepEqual(lib.g('apiSetSourceKeys_')({}, lib.ctx), { ok: true, adzunaSet: false });
-  assert.equal(lib.props.getProperty('ADZUNA_APP_KEY'), null);
-});
-
-test('a sheet copy drops the Adzuna key too', () => {
-  assert.ok(loadLib().g('SHEET_PRIVATE_PROPS').includes('ADZUNA_APP_KEY'));
-});
-
 test('upgrade: the old default source list gets the new sources once; a custom list is kept', () => {
   const settingsTab = list => ({ Settings: [['Key', 'Value', 'What it does'], ['sources_enabled', list, '']] });
   let lib = loadLib({ sheets: settingsTab('Remotive,RemoteOK,WeWorkRemotely,Himalayas') });
   assert.equal(lib.g('migrate_')(lib.ctx).sourcesAdded, true);
   assert.equal(lib.g('getSettings_')(lib.ctx).sources_enabled, lib.g('SOURCES_DEFAULT'));
-  assert.match(lib.g('SOURCES_DEFAULT'), /Jobicy.*Adzuna.*CompanyBoards/);
+  assert.match(lib.g('SOURCES_DEFAULT'), /Jobicy.*Jobgether.*RelocateMe.*CompanyBoards/);
+  assert.doesNotMatch(lib.g('SOURCES_DEFAULT'), /Adzuna|InfoJobs/);
   lib = loadLib({ sheets: settingsTab('Remotive') });
   assert.equal(lib.g('migrate_')(lib.ctx).sourcesAdded, false);
   assert.equal(lib.g('getSettings_')(lib.ctx).sources_enabled, 'Remotive');
@@ -226,13 +209,13 @@ test('upgrade: the old default source list gets the new sources once; a custom l
 
 // ───────── sources ─────────
 
-test('board queries: Jobicy and Adzuna search the relocation country first', () => {
+test('board queries: Jobicy searches the relocation country first', () => {
   const lib = loadLib();
   const q = lib.g('boardQueries_')(settingsWith(lib, { ...MOVER, company_boards: 'greenhouse:acme, https://jobs.eu.lever.co/foo' }));
   assert.deepEqual(q.jobicy, [{ geo: 'spain', tag: 'data scientist' }, { geo: 'georgia', tag: 'data scientist' },
     { geo: 'spain', tag: 'machine learning' }, { geo: 'georgia', tag: 'machine learning' }]);
-  assert.deepEqual(q.adzuna, [{ country: 'es', what: 'data scientist' }, { country: 'es', what: 'machine learning' },
-    { country: 'es', what: 'data science' }]);
+  assert.equal(q.adzuna, undefined);
+  assert.equal(q.infojobs, undefined);
   assert.deepEqual(q.companies, [{ ats: 'greenhouse', slug: 'acme' }, { ats: 'lever', slug: 'foo', eu: true }]);
 });
 
@@ -262,14 +245,11 @@ function sourcesLib(routes, props) {
   return lib;
 }
 
-test('fetchBoards reads Jobicy, Adzuna and company boards into jobs', () => {
+test('fetchBoards reads Jobicy and company boards into jobs', () => {
   const lib = sourcesLib({
     'https://jobicy.com/api/jobs': url => (/geo=georgia/.test(url) ? { code: 400, body: '{"error":"Invalid geo"}' } : { body: { jobs: [
       { id: 9, url: 'https://jobicy.com/jobs/9', jobTitle: 'Data Scientist &amp; Analyst', companyName: 'Jco', jobGeo: 'Europe, Spain',
         pubDate: today + ' 10:00:00', jobDescription: '<p>Hello</p>' }] } }),
-    'https://api.adzuna.com/v1/api/jobs/es/search/1': { body: { results: [
-      { id: '42', title: '<strong>Data Scientist</strong>', company: { display_name: 'Azco' }, location: { display_name: 'Barcelona, Cataluña' },
-        redirect_url: 'https://adzuna/42', created: today + 'T08:00:00Z', description: 'Snippet' }] } },
     'https://boards-api.greenhouse.io/v1/boards/acme/jobs/1': { body: { id: 1, content: '&lt;p&gt;We offer &lt;b&gt;visa sponsorship&lt;/b&gt;&lt;/p&gt;' } },
     'https://boards-api.greenhouse.io/v1/boards/acme/jobs': { body: { jobs: [
       { id: 1, title: 'Senior Data Scientist', company_name: 'Acme', location: { name: 'Madrid' }, absolute_url: 'https://gh/1',
@@ -282,7 +262,7 @@ test('fetchBoards reads Jobicy, Adzuna and company boards into jobs', () => {
       { id: 'a1', title: 'Applied Scientist', location: 'Spain', secondaryLocations: [{ location: 'Portugal' }], workplaceType: 'Hybrid',
         jobUrl: 'https://ashby/a1', publishedAt: '2026-03-01T00:00:00Z', descriptionPlain: 'Ashby text', isListed: true },
       { id: 'a2', title: 'Data Scientist', location: 'Spain', isListed: false }] } },
-  }, { ADZUNA_APP_ID: 'abcd1234', ADZUNA_APP_KEY: 'secretkey123' });
+  });
   lib.call('fetchBoards');
 
   const C = lib.g('C');
@@ -292,8 +272,6 @@ test('fetchBoards reads Jobicy, Adzuna and company boards into jobs', () => {
   assert.ok(ids.includes('jobicy:9'));
   assert.equal(by('jobicy:9')[C['Title'] - 1], 'Data Scientist & Analyst');
   assert.equal(by('jobicy:9')[C['Location'] - 1], 'Remote (Europe, Spain)');
-  assert.equal(by('adzuna:42')[C['Title'] - 1], 'Data Scientist');
-  assert.equal(by('adzuna:42')[C['Location'] - 1], 'Barcelona, Cataluña, Spain');
   assert.equal(by('gh:acme:1')[C['AI status'] - 1], 'NEW'); // old posting date, still open on the board
   assert.match(by('gh:acme:1')[C['Description'] - 1], /We offer visa sponsorship/);
   assert.ok(!ids.includes('gh:acme:2')); // other roles are dropped before they reach the sheet
@@ -305,24 +283,9 @@ test('fetchBoards reads Jobicy, Adzuna and company boards into jobs', () => {
 
   const health = JSON.parse(lib.props.getProperty('SOURCE_HEALTH'));
   assert.equal(health.Jobicy, 'ok, 2 of 4 searches failed'); // Georgia is not a Jobicy region
-  assert.equal(health.Adzuna, 'ok');
+  assert.equal(health.Adzuna, undefined);
   assert.equal(health.CompanyBoards, 'ok');
   assert.ok(lib.values('Log').some(r => /company_boards entries not understood: workday:nope/.test(r[2])));
-});
-
-test('Adzuna without a key is skipped quietly; an Adzuna error never shows the key', () => {
-  let lib = sourcesLib({ 'https://jobicy.com/api/jobs': { body: { jobs: [] } } });
-  lib.call('fetchBoards');
-  assert.match(JSON.parse(lib.props.getProperty('SOURCE_HEALTH')).Adzuna, /^skipped: no Adzuna API key/);
-  assert.ok(!lib.fetches.some(f => f.url.includes('adzuna')));
-
-  lib = sourcesLib({ 'https://jobicy.com/api/jobs': { body: { jobs: [] } }, 'https://api.adzuna.com/': { code: 401, body: 'nope' } },
-    { ADZUNA_APP_ID: 'abcd1234', ADZUNA_APP_KEY: 'secretkey123' });
-  lib.call('fetchBoards');
-  const health = lib.props.getProperty('SOURCE_HEALTH');
-  assert.match(health, /check the Adzuna key/);
-  assert.ok(!health.includes('secretkey123'));
-  assert.ok(!JSON.stringify(lib.values('Log')).includes('secretkey123'));
 });
 
 test('one broken company board does not stop the others', () => {

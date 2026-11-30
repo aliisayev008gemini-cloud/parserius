@@ -44,7 +44,7 @@ function relocationPlaces_(s) {
 }
 
 /** Sources whose jobs stay listed while open (company career boards), so their posting age is not a reason to skip. */
-const AGE_EXEMPT_SOURCES = ['Greenhouse', 'Lever', 'Ashby'];
+const AGE_EXEMPT_SOURCES = ['Greenhouse', 'Lever', 'Ashby', 'Teamtailor'];
 
 /** The free rules generated from the person's preferences (before any manual overrides). */
 function generateRules_(s) {

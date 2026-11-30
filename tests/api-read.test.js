@@ -56,7 +56,7 @@ test('info reports version, counts and state', () => {
   const r = lib.post({ action: 'info', token: T });
   assert.equal(r.ok, true);
   assert.equal(r.version, 3);
-  assert.equal(r.adzunaSet, false);
+  assert.equal(r.adzunaSet, undefined);
   assert.deepEqual(r.counts, { NEW: 1, SKIPPED: 0, CHECKED: 1, MATCH: 2, ERROR: 1 });
   assert.equal(r.openMatches, 1);
   assert.equal(r.keySet, false);

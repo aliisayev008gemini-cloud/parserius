@@ -8,8 +8,8 @@ It never applies to anything. You stay in control.
 
 ```
 Job boards (Remotive, RemoteOK, WWR, Himalayas, Jobicy, Jobgether) ┐
-Spain & relocation (InfoJobs, Adzuna, Relocate.me) ──────────────┤
-Company career boards (Greenhouse, Lever, Ashby) ──────────────┤
+Relocation (Relocate.me) ─────────────────────────────────────────┤
+Company career boards (Greenhouse, Lever, Ashby, Teamtailor) ───┤
                                                                ├──▶ your Google Sheet ──▶ free rules ──▶ AI check ──▶ Matches
 LinkedIn (Chrome extension, gentle, human-like) ───────────────┘                                                    + cover letter
                                    ▲
@@ -205,8 +205,8 @@ Most postings state none, and those pass.
 and notes. Only matches get this extra call.
 
 **Companies to watch.** In Preferences, tick employers suggested for your relocation country
-(for Spain: 24 companies whose career boards listed jobs there), or add any Greenhouse, Lever or
-Ashby board.
+(for Spain: 29 companies whose career boards listed jobs there), or add any Greenhouse, Lever,
+Ashby or Teamtailor board.
 
 ---
 
@@ -222,7 +222,7 @@ Everything you normally need is in the dashboard's **Preferences**. **Preference
 | `batch_size` | Jobs the AI checks per run (every 15 min) | `15` |
 | `letter_max_words` / `signature` / `letter_extra_points` | Cover letter length, name under it, extra instructions | `170` / `Your Name` / empty |
 | `max_age_days` | Older jobs are skipped | `7` |
-| `sources_enabled` | Which job boards to fetch | all ten: Remotive, RemoteOK, WeWorkRemotely, Himalayas, Jobicy, Jobgether, Adzuna, InfoJobs, RelocateMe, CompanyBoards. Adzuna and InfoJobs only run if you already have API access (Connection); without it they are skipped. |
+| `sources_enabled` | Which job boards to fetch | all eight: Remotive, RemoteOK, WeWorkRemotely, Himalayas, Jobicy, Jobgether, RelocateMe, CompanyBoards. None needs a key. |
 | Rule overrides (`title_include`, `location_deny`, …) | Regexes; **empty = generated from your preferences** | empty |
 
 The **LinkedIn** section has the session limits: jobs per session, breaks, sessions per day, jobs per day, active hours, pages per search, auto-continue, and newest first.

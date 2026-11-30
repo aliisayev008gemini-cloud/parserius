@@ -23,12 +23,8 @@ function boardQueries_(s) {
   const geos = uniq(reloc.concat(listSetting_(s.candidate_country)).map(c => c.toLowerCase().trim().replace(/\s+/g, '-')));
   const jobicy = [];
   keywords.forEach(k => { if (geos.length) geos.forEach(g => jobicy.push({ geo: g, tag: k })); else jobicy.push({ tag: k }); });
-  const adzunaCountries = uniq(reloc.map(c => ADZUNA_COUNTRIES[c.toLowerCase().trim()]).filter(Boolean));
-  const adzuna = [];
-  keywords.forEach(k => adzunaCountries.forEach(c => adzuna.push({ country: c, what: k })));
   const jobgether = [];
   keywords.forEach(k => (geos.length ? geos : ['anywhere']).forEach(g => jobgether.push({ keyword: k, location: g })));
-  const inSpain = reloc.concat(listSetting_(s.candidate_country)).some(c => /^(spain|españa|espana)$/i.test(c.trim()));
 
   return {
     remotive: remotive.slice(0, MAX_QUERIES_PER_BOARD),
@@ -36,27 +32,17 @@ function boardQueries_(s) {
     wwr: uniq([].concat(...roles.families.map(f => f.wwr))).slice(0, MAX_QUERIES_PER_BOARD),
     himalayas: keywords.slice(0, MAX_QUERIES_PER_BOARD),
     jobicy: jobicy.slice(0, MAX_QUERIES_PER_BOARD),
-    adzuna: adzuna.slice(0, MAX_QUERIES_PER_BOARD),
     jobgether: jobgether.slice(0, MAX_QUERIES_PER_BOARD),
-    infojobs: inSpain ? keywords.slice(0, MAX_QUERIES_PER_BOARD) : [],
     relocateme: uniq(reloc.map(c => c.toLowerCase().trim().replace(/\s+/g, '-'))),
     companies: parseCompanyBoards_(s.company_boards).boards.slice(0, MAX_COMPANY_BOARDS),
   };
 }
 
-/** Adzuna's country codes (api.adzuna.com/v1/api/jobs/{code}/…), by lower-case country name. */
-const ADZUNA_COUNTRIES = {
-  spain: 'es', 'españa': 'es', 'united kingdom': 'gb', uk: 'gb', 'great britain': 'gb', germany: 'de', france: 'fr',
-  italy: 'it', netherlands: 'nl', poland: 'pl', austria: 'at', belgium: 'be', switzerland: 'ch', 'united states': 'us',
-  usa: 'us', canada: 'ca', australia: 'au', 'new zealand': 'nz', brazil: 'br', mexico: 'mx', india: 'in',
-  singapore: 'sg', 'south africa': 'za',
-};
-
-const MAX_COMPANY_BOARDS = 25; // one request each per run
+const MAX_COMPANY_BOARDS = 40; // one request each (plus detail pages); a run stops at the time budget and the next continues
 
 /**
  * "greenhouse:acme, lever:foo, ashby:bar, https://jobs.ashbyhq.com/baz" → {boards: [{ats, slug, eu}], invalid: [text]}.
- * Board URLs from Greenhouse (boards / job-boards / job-boards.eu), Lever (jobs / jobs.eu) and Ashby are understood.
+ * Board URLs from Greenhouse (boards / job-boards / job-boards.eu), Lever (jobs / jobs.eu), Ashby and Teamtailor are understood.
  */
 function parseCompanyBoards_(v) {
   const boards = [], invalid = [];
@@ -68,6 +54,8 @@ function parseCompanyBoards_(v) {
     else if ((m = item.match(/greenhouse\.io\/(?:embed\/job_board\?for=)?([\w.-]+)/i))) b = { ats: 'greenhouse', slug: m[1] };
     else if ((m = item.match(/jobs\.(eu\.)?lever\.co\/([\w.-]+)/i))) b = { ats: 'lever', slug: m[2], eu: !!m[1] };
     else if ((m = item.match(/jobs\.ashbyhq\.com\/([^/?#]+)/i))) b = { ats: 'ashby', slug: decodeURIComponent(m[1]) };
+    else if ((m = item.match(/^teamtailor\s*:\s*([\w-]+)$/i))) b = { ats: 'teamtailor', slug: m[1].toLowerCase() };
+    else if ((m = item.match(/\/\/([\w-]+)\.teamtailor\.com/i))) b = { ats: 'teamtailor', slug: m[1].toLowerCase() };
     if (!b) { invalid.push(item); return; }
     if (!boards.some(x => x.ats === b.ats && x.slug.toLowerCase() === b.slug.toLowerCase())) boards.push(b);
   });
@@ -81,21 +69,15 @@ function fetchBoards(ctx) {
   const enabled = String(s.sources_enabled || '').toLowerCase();
   const q = boardQueries_(s);
   const titleRe = re_(effectiveRules_(s).title_include);
-  const adzunaId = ctx.props.getProperty('ADZUNA_APP_ID'), adzunaKey = ctx.props.getProperty('ADZUNA_APP_KEY');
-  const ijId = ctx.props.getProperty('INFOJOBS_CLIENT_ID'), ijSecret = ctx.props.getProperty('INFOJOBS_CLIENT_SECRET');
   const keep = t => titleRe.test(String(t || ''));
   const invalidBoards = parseCompanyBoards_(s.company_boards).invalid;
   const sources = [
     ['Remotive', fetchRemotive_, q.remotive], ['RemoteOK', fetchRemoteOK_, q.remoteok],
     ['WeWorkRemotely', fetchWWR_, q.wwr], ['Himalayas', fetchHimalayas_, q.himalayas],
     ['Jobicy', fetchJobicy_, q.jobicy],
-    ['Adzuna', qs => fetchAdzuna_(qs, adzunaId, adzunaKey, Number(s.max_age_days) || 7), q.adzuna,
-      !(adzunaId && adzunaKey) && 'skipped: no Adzuna API key (only if you have one; add it in Connection)'],
     ['Jobgether', fetchJobgether_, q.jobgether],
-    ['InfoJobs', qs => fetchInfoJobs_(qs, ijId, ijSecret, Number(s.max_age_days) || 7, keep), q.infojobs,
-      !(ijId && ijSecret) && 'skipped: no InfoJobs app (only if you already have one; add it in Connection)'],
     ['RelocateMe', qs => fetchRelocateMe_(qs, keep), q.relocateme],
-    ['CompanyBoards', qs => fetchCompanyBoards_(rotate_(qs, cursor), t => titleRe.test(String(t || '')), started + FETCH_BUDGET_MS, now), q.companies],
+    ['CompanyBoards', qs => fetchCompanyBoards_(rotate_(qs, cursor), keep, started + FETCH_BUDGET_MS, now), q.companies],
   ];
   // Apps Script stops a run after 6 minutes: every source is saved as soon as it is fetched, company
   // boards stop at the time budget, and the next run continues with the boards that were left.
@@ -249,36 +231,6 @@ function fetchJobicy_(queries) {
 }
 
 /**
- * Jobs from adzuna.com (an aggregator of local job sites) in your relocation countries. Needs an Adzuna API key
- * (developer.adzuna.com). Descriptions are short snippets. Errors never include the URL, because it holds the key.
- */
-function fetchAdzuna_(queries, appId, appKey, maxAgeDays) {
-  const countryName = {};
-  Object.keys(ADZUNA_COUNTRIES).forEach(n => { if (!countryName[ADZUNA_COUNTRIES[n]]) countryName[ADZUNA_COUNTRIES[n]] = n.replace(/\b\w/g, c => c.toUpperCase()); });
-  const out = [];
-  queries.forEach((q, i) => {
-    if (i) Utilities.sleep(1000);
-    const u = `https://api.adzuna.com/v1/api/jobs/${q.country}/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}` +
-      `&results_per_page=50&what=${encodeURIComponent(q.what)}&max_days_old=${maxAgeDays}&sort_by=date&content-type=application/json`;
-    const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, headers: { Accept: 'application/json' } });
-    const code = r.getResponseCode();
-    if (code !== 200) throw new Error(`HTTP ${code} for ${q.country} "${q.what}"${code === 401 || code === 403 ? ' (check the Adzuna key)' : ''}`);
-    const country = countryName[q.country] || q.country.toUpperCase();
-    (JSON.parse(r.getContentText()).results || []).forEach(j => {
-      const where = String((j.location && j.location.display_name) || '');
-      out.push({
-        id: 'adzuna:' + j.id, source: 'Adzuna', title: htmlToText_(j.title || ''),
-        company: htmlToText_((j.company && j.company.display_name) || ''),
-        location: where.toLowerCase().indexOf(country.toLowerCase()) === -1 ? (where ? where + ', ' : '') + country : where,
-        url: j.redirect_url || '', applyType: 'external', posted: String(j.created || '').slice(0, 10),
-        description: htmlToText_(j.description || '') + '\n\n(Short snippet from Adzuna; the full posting is at the link.)',
-      });
-    });
-  });
-  return out;
-}
-
-/**
  * Every open job on the listed company career boards (Greenhouse, Lever, Ashby public APIs, no key).
  * Only titles that pass keepTitle are returned, so a big company doesn't fill the sheet with other roles.
  */
@@ -342,6 +294,27 @@ function fetchCompanyBoards_(boards, keepTitle, deadline, now) {
             posted: date(j.publishedAt), description: j.descriptionPlain || htmlToText_(j.descriptionHtml || ''),
           });
         });
+      } else if (b.ats === 'teamtailor') {
+        // Teamtailor's public RSS feed: full descriptions, workplace and locations per job
+        const r = UrlFetchApp.fetch(`https://${b.slug}.teamtailor.com/jobs.rss`, { muteHttpExceptions: true });
+        if (r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
+        const tag = (xml, name) => { const m = xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)); return m ? m[1].trim() : ''; };
+        const company = htmlToText_(tag(r.getContentText().split('<item>')[0], 'title')) || nice(b.slug);
+        r.getContentText().split('<item>').slice(1).forEach(it => {
+          const title = htmlToText_(tag(it, 'title'));
+          if (!keepTitle(title)) return;
+          const places = (it.match(/<tt:location>[\s\S]*?<\/tt:location>/g) || [])
+            .map(l => [tag(l, 'tt:city') || tag(l, 'tt:name'), tag(l, 'tt:country')].filter(Boolean).join(', '))
+            .filter((x, k, a) => x && a.indexOf(x) === k);
+          const rs = tag(it, 'remoteStatus').toLowerCase();
+          const wp = rs === 'fully' || rs === 'temporary' ? 'remote' : rs === 'hybrid' ? 'hybrid' : rs === 'none' ? 'on-site' : '';
+          const link = tag(it, 'link');
+          out.push({
+            id: `tt:${b.slug}:${tag(it, 'guid') || link}`, source: 'Teamtailor', title, company,
+            location: places.join(' / ') + (wp ? ` (${wp})` : ''), url: link, applyType: 'external',
+            posted: date(tag(it, 'pubDate')), description: htmlToText_(htmlToText_(tag(it, 'description'))), // escaped HTML
+          });
+        });
       }
     } catch (e) {
       failed.push(`${b.ats}:${b.slug}`);
@@ -368,6 +341,8 @@ const COMPANY_SUGGESTIONS = {
     ['greenhouse:elastic', 'Elastic'], ['greenhouse:celonis', 'Celonis'], ['greenhouse:cabify', 'Cabify'], ['lever:jobandtalent', 'Jobandtalent'],
     ['greenhouse:typeform', 'Typeform'], ['greenhouse:sumup', 'SumUp'], ['greenhouse:gitlab', 'GitLab'], ['greenhouse:datadog', 'Datadog'],
     ['greenhouse:newrelic', 'New Relic'], ['greenhouse:catawiki', 'Catawiki'], ['lever:contentsquare', 'Contentsquare'], ['lever:tinybird', 'Tinybird'],
+    ['teamtailor:idealista', 'Idealista'], ['teamtailor:kavehome', 'Kave Home'], ['teamtailor:seedtag', 'Seedtag'], ['teamtailor:paack', 'Paack'],
+    ['teamtailor:lingokids', 'Lingokids'],
   ],
 };
 
@@ -380,7 +355,7 @@ function companySuggestions_(s) {
   return out;
 }
 
-// ───────────── Jobgether, InfoJobs, Relocate.me ─────────────
+// ───────────── Jobgether, Relocate.me ─────────────
 
 /** Jobgether's documented jobs API (jobgether.com/api/v1/jobs). Its list has no descriptions. */
 function fetchJobgether_(queries) {
@@ -405,52 +380,6 @@ function fetchJobgether_(queries) {
   });
   if (failures && failures === queries.length) throw new Error(lastErr);
   return failures ? { jobs: out, note: `${failures} of ${queries.length} searches failed` } : out;
-}
-
-/** InfoJobs workplace words → the words the free rules know. */
-function infojobsWorkplace_(v) {
-  const t = String(v || '').toLowerCase();
-  if (/solo teletrabajo|remoto/.test(t)) return 'remote';
-  if (/h[ií]brido|teletrabajo posible/.test(t)) return 'hybrid';
-  if (/presencial/.test(t)) return 'on-site';
-  return '';
-}
-
-/**
- * InfoJobs (Spain's largest job site), official API. Needs the client ID and secret of an app registered at
- * developer.infojobs.net (registration may be closed; the site's robots.txt disallows scraping its search pages). Only offers whose title passes keepTitle get their full text.
- */
-function fetchInfoJobs_(queries, clientId, clientSecret, maxAgeDays, keepTitle) {
-  const headers = { Accept: 'application/json', Authorization: 'Basic ' + Utilities.base64Encode(clientId + ':' + clientSecret) };
-  const get = url => {
-    const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers });
-    const code = r.getResponseCode();
-    if (code !== 200) throw new Error(`HTTP ${code}${code === 401 || code === 403 ? ' (check the InfoJobs client ID and secret)' : ''}`);
-    return JSON.parse(r.getContentText());
-  };
-  const since = maxAgeDays <= 1 ? '_24_HOURS' : maxAgeDays <= 7 ? '_7_DAYS' : maxAgeDays <= 15 ? '_15_DAYS' : 'ANY';
-  const out = [];
-  const seen = {};
-  queries.forEach((q, i) => {
-    if (i) Utilities.sleep(1000);
-    const list = get(`https://api.infojobs.net/api/9/offer?q=${encodeURIComponent(q)}&maxResults=50&sinceDate=${since}&order=updated-desc`);
-    (list.offers || []).filter(o => o && o.id && !seen[o.id] && keepTitle(o.title)).slice(0, 20).forEach(o => {
-      seen[o.id] = true;
-      let d = {};
-      try { d = get(`https://api.infojobs.net/api/9/offer/${encodeURIComponent(o.id)}`); } catch (e) { d = {}; }
-      const place = [o.city, o.province && o.province.value].filter(Boolean).filter((x, k, a) => a.indexOf(x) === k).join(', ');
-      const wp = infojobsWorkplace_(o.teleworking && o.teleworking.value);
-      const text = [d.description || '', d.minRequirements ? 'Requirements:\n' + d.minRequirements : (o.requirementMin ? 'Requirements:\n' + o.requirementMin : ''),
-        d.desiredRequirements ? 'Nice to have:\n' + d.desiredRequirements : '', o.salaryDescription ? 'Salary: ' + o.salaryDescription : '']
-        .filter(Boolean).join('\n\n');
-      out.push({
-        id: 'infojobs:' + o.id, source: 'InfoJobs', title: o.title, company: (o.author && o.author.name) || '',
-        location: (place ? place + ', ' : '') + 'Spain' + (wp ? ` (${wp})` : ''), url: o.link || '', applyType: 'external',
-        posted: String(o.published || o.updated || '').slice(0, 10), description: htmlToText_(text),
-      });
-    });
-  });
-  return out;
 }
 
 /**

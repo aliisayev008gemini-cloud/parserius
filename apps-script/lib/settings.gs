@@ -10,10 +10,11 @@ const RULE_KEYS = ['title_include', 'title_exclude', 'location_allow', 'location
 
 const PREFS_MISSING_MSG = 'Finish your preferences in the dashboard (country and roles).';
 
-const SOURCES_DEFAULT = 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Jobgether,Adzuna,InfoJobs,RelocateMe,CompanyBoards';
+const SOURCES_DEFAULT = 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Jobgether,RelocateMe,CompanyBoards';
 /** Default source lists of earlier versions: a sheet still using one gets the new default (once per schema). */
-const SOURCES_OLD_DEFAULTS = ['Remotive,RemoteOK,WeWorkRemotely,Himalayas', 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Adzuna,CompanyBoards'];
-const SOURCES_SCHEMA = '4';
+const SOURCES_OLD_DEFAULTS = ['Remotive,RemoteOK,WeWorkRemotely,Himalayas', 'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Adzuna,CompanyBoards',
+  'Remotive,RemoteOK,WeWorkRemotely,Himalayas,Jobicy,Jobgether,Adzuna,InfoJobs,RelocateMe,CompanyBoards'];
+const SOURCES_SCHEMA = '5';
 
 const RULE_HELP = 'Empty = generated from your preferences. Fill in to override (regex).';
 
@@ -49,7 +50,7 @@ const DEFAULT_SETTINGS = [
   ['signature', 'Your Name', 'Name under the letter. Add links on new lines if you want (LinkedIn, GitHub).'],
   ['daily_ai_budget_usd', '0.50', 'AI stops for the day once this much (USD) was spent today.'],
   ['max_age_days', '7', 'Jobs posted longer ago than this are skipped without AI. Jobs without a date are kept.'],
-  ['sources_enabled', SOURCES_DEFAULT, 'Job boards to fetch every 6 hours. Remove a name to disable it. Adzuna and InfoJobs only run with API access you already have (dashboard → Connection).'],
+  ['sources_enabled', SOURCES_DEFAULT, 'Job boards to fetch every 6 hours. Remove a name to disable it.'],
   ['description_max_chars', '15000', 'Longer descriptions are cut (saves AI cost and sheet space).'],
   // free rules: generated from your preferences unless you fill them in
   ['title_include', '', RULE_HELP + ' A title must match this, or the job is skipped without AI.'],
@@ -126,6 +127,8 @@ function migrate_(ctx) {
         res.sourcesAdded = true;
       }
       ctx.props.setProperty('SOURCES_SCHEMA', SOURCES_SCHEMA);
+      // keys of sources that were removed (Adzuna, InfoJobs) are not kept
+      ['ADZUNA_APP_ID', 'ADZUNA_APP_KEY', 'INFOJOBS_CLIENT_ID', 'INFOJOBS_CLIENT_SECRET'].forEach(k => ctx.props.deleteProperty(k));
     }
   }
   const cost = getOrCreate_(ss, TABS.COST);

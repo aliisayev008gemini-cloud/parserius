@@ -18,7 +18,7 @@ and why the code is shaped the way it is.
                 ┌──────────────────────── Google (the person's own account) ───────────────────────────────┐
                 │  Apps Script web app (doPost / doGet)  ──▶  lib/*.gs  ──▶  Google Sheet tabs             │
                 │  Time triggers: processNewJobs (15 min), fetchBoards (6 h), runOnce (on demand)          │
-                │      fetchBoards ──▶ Remotive, RemoteOK, WWR, Himalayas, Jobicy, Adzuna, company boards  │
+                │      fetchBoards ──▶ Remotive, RemoteOK, WWR, Himalayas, Jobicy, Jobgether, Relocate.me, boards │
                 │      processNewJobs ──▶ OpenRouter (AI screening + cover letters)                        │
                 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -51,10 +51,9 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
    - `fetchBoards` runs every 6 hours. It builds search queries from the person's roles
      (`boardQueries_`, at most 4 per board) and fetches the job boards: Remotive, RemoteOK, We Work
      Remotely, Himalayas, Jobicy (remote, by country), Jobgether (its documented jobs API; list data
-     only, no descriptions), Adzuna (local job sites in the relocation countries; only with an API key),
-     InfoJobs (official API, when Spain is involved; only with an existing InfoJobs app; registration may be closed), Relocate.me (job
+     only, no descriptions), Relocate.me (job
      sitemap + the pages' JobPosting data, relocation countries only) and the company career boards
-     listed in `company_boards`
+     listed in `company_boards` (Greenhouse, Lever and Ashby public APIs, Teamtailor public RSS)
      (Greenhouse, Lever and Ashby public APIs; only titles matching your roles are kept, up to 25
      boards per run).
    - The extension adds LinkedIn jobs one at a time with the `add` action.
@@ -107,8 +106,6 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
 | Activity | Sheet → **Log** tab | One row per run or event. |
 | AI spend | Sheet → **Cost** tab | One row per AI call. Kept to about 5 000–6 000 rows. |
 | OpenRouter key | Script properties `OPENROUTER_KEY` | Write-only from the dashboard. Never sent back. |
-| InfoJobs app (optional) | Script properties `INFOJOBS_CLIENT_ID`, `INFOJOBS_CLIENT_SECRET` | Write-only (`setSourceKeys`), sent as HTTP Basic auth, never logged. |
-| Adzuna key (optional) | Script properties `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Write-only (`setSourceKeys`). Never logged: Adzuna errors don't include the URL. |
 | Extension token | Script properties `EXT_TOKEN` | Every request must carry it. |
 | Web app URL | Script properties `WEB_APP_URL` | Only remembered. The connect code always uses the URL the person pastes. |
 | Run state | Script properties `LAST_FETCH`, `LAST_AI`, `SOURCE_HEALTH`, `BUSY_UNTIL`, `RUN_ONCE`, `BUDGET_LOGGED`, `MODEL_PRICES`, `SHEET_ID`, `PREFS_SCHEMA`, `SOURCES_SCHEMA`, `DIGEST_DAY`, `DIGEST_SINCE` | |

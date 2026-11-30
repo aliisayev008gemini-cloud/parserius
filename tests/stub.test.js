@@ -50,45 +50,46 @@ test('menu offers "Connect extension" instead of the old token alert', () => {
   assert.throws(() => lib.g('showToken'));
 });
 
-test('showConnectCode uses the deployed URL and shows the code', () => {
-  const lib = loadLib({ props: { EXT_TOKEN: 'tok123' }, serviceUrl: URL });
+// Google's getService().getUrl() often returns an /exec link whose ID doesn't exist (HTTP 404),
+// so the code is always built from the URL the person copies from Manage deployments.
+const DEAD = 'https://script.google.com/macros/s/HeadDeploymentId/exec';
+
+test('showConnectCode asks for the URL even when Google reports one, and shows the code', () => {
+  const lib = loadLib({ props: { EXT_TOKEN: 'tok123', WEB_APP_URL: DEAD }, serviceUrl: DEAD });
   lib.call('setup');
+  lib.ui.promptAnswers.push(' ' + URL + ' ');
   lib.call('showConnectCode');
   const d = lib.ui.dialogs.at(-1);
-  assert.match(d.html.getContent(), new RegExp(lib.g('makeConnectCode_')(URL, 'tok123').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.ok(d.html.getContent().includes(lib.g('makeConnectCode_')(URL, 'tok123')));
   assert.equal(lib.props.getProperty('WEB_APP_URL'), URL);
 });
 
-test('showConnectCode asks for the URL when it cannot read it, and validates it', () => {
-  const lib = loadLib({ props: { EXT_TOKEN: 'tok123' }, serviceUrl: 'https://script.google.com/macros/s/AbC123/dev' });
+test('showConnectCode shows nothing when the prompt is cancelled', () => {
+  const lib = loadLib({ props: { EXT_TOKEN: 'tok123' }, serviceUrl: DEAD });
   lib.call('setup');
-  lib.ui.promptAnswers.push('https://example.com/nope');
   lib.call('showConnectCode');
-  assert.match(lib.ui.alerts.at(-1), /not a web app URL/);
   assert.equal(lib.ui.dialogs.length, 0);
-  lib.ui.promptAnswers.push(' ' + URL + ' ');
-  lib.call('showConnectCode');
-  assert.equal(lib.ui.dialogs.length, 1);
-  assert.equal(lib.props.getProperty('WEB_APP_URL'), URL);
-  lib.call('showConnectCode'); // remembered: no prompt needed
-  assert.equal(lib.ui.dialogs.length, 2);
+});
+
+test('showConnectCode rejects anything that is not a web app URL', () => {
+  const lib = loadLib({ props: { EXT_TOKEN: 'tok123' } });
+  lib.call('setup');
+  for (const bad of ['https://example.com/nope', 'https://script.google.com/macros/s/AbC123/dev']) {
+    lib.ui.promptAnswers.push(bad);
+    lib.call('showConnectCode');
+    assert.match(lib.ui.alerts.at(-1), /not a web app URL/);
+  }
+  assert.equal(lib.ui.dialogs.length, 0);
 });
 
 test('showConnectCode accepts Google Workspace URLs', () => {
   const ws = 'https://script.google.com/a/macros/example.org/s/AbC123/exec';
-  const lib = loadLib({ props: { EXT_TOKEN: 'tok123' }, serviceUrl: ws });
+  const lib = loadLib({ props: { EXT_TOKEN: 'tok123' } });
   lib.call('setup');
+  lib.ui.promptAnswers.push(ws);
   lib.call('showConnectCode');
   assert.equal(lib.ui.dialogs.length, 1);
   assert.equal(lib.props.getProperty('WEB_APP_URL'), ws);
-});
-
-test('showConnectCode prefers the current deployment over a remembered URL', () => {
-  const NEW = 'https://script.google.com/macros/s/NewDeploy/exec';
-  const lib = loadLib({ props: { EXT_TOKEN: 'tok123', WEB_APP_URL: URL }, serviceUrl: NEW });
-  lib.call('setup');
-  lib.call('showConnectCode');
-  assert.equal(lib.props.getProperty('WEB_APP_URL'), NEW);
 });
 
 test('a copied sheet drops the secrets it inherited from the original', () => {

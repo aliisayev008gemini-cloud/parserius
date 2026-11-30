@@ -202,18 +202,14 @@ function showConnectCode(ctx) {
   ctx = resolveCtx_(ctx);
   const ui = ctx.ui();
   const token = ensureToken_(ctx);
-  // the current deployment's URL wins; the remembered one is only a fallback (it goes stale after a new deployment)
-  let url = '';
-  try { url = String(ctx.script.getService().getUrl() || ''); } catch (e) { url = ''; }
-  if (!WEB_APP_URL_RE.test(url)) url = String(ctx.props.getProperty('WEB_APP_URL') || '');
-  if (!WEB_APP_URL_RE.test(url)) {
-    const r = ui.prompt('Web app URL',
-      'Paste the web app URL from Extensions → Apps Script → Deploy → Manage deployments. It ends with /exec.\n' +
-      '(Not deployed yet? Deploy → New deployment → Web app, Execute as: Me, Who has access: Anyone.)', ui.ButtonSet.OK_CANCEL);
-    if (r.getSelectedButton() !== ui.Button.OK) return;
-    url = r.getResponseText().trim();
-    if (!WEB_APP_URL_RE.test(url)) { ui.alert('That is not a web app URL. It looks like https://script.google.com/macros/s/…/exec'); return; }
-  }
+  // Always ask: Google's getService().getUrl() often returns an /exec link with an ID that doesn't
+  // exist (HTTP 404), and a remembered URL goes stale after a new deployment.
+  const r = ui.prompt('Web app URL',
+    'Paste your web app URL: Extensions → Apps Script → Deploy → Manage deployments → Web app → URL (Copy). It ends with /exec.\n' +
+    '(Not deployed yet? Deploy → New deployment → ⚙ → Web app, Execute as: Me, Who has access: Anyone.)', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const url = r.getResponseText().trim();
+  if (!WEB_APP_URL_RE.test(url)) { ui.alert('That is not a web app URL. It looks like https://script.google.com/macros/s/…/exec'); return; }
   ctx.props.setProperty('WEB_APP_URL', url);
   const code = makeConnectCode_(url, token); // only base64url characters: safe inside HTML
   const html = HtmlService.createHtmlOutput(

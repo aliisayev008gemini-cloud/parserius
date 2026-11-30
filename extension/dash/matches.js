@@ -3,7 +3,7 @@
 window.Sections.matches = {
   title: 'Matches',
   async render(root, ctx) {
-    const r = await ctx.api('listJobs', { status: 'MATCH', myStatus: 'open', limit: 200 });
+    const r = await ctx.api('listJobs', { status: 'MATCH', myStatus: 'open', limit: 200, sort: 'score' });
     const count = el('span', null, r.ok ? `(${r.total} open)` : '');
     root.appendChild(el('h1', null, 'Matches', count, el('span', { class: 'spacer' }), ...runButtons(ctx)));
     if (!r.ok) { root.appendChild(el('div', { class: 'banner', text: r.error })); return; }
@@ -81,8 +81,13 @@ function matchCard(job, ctx, onGone) {
   } }, 'Save notes')));
 
   card.append(
-    el('div', { class: 'title' }, job.title, ' · ', job.company, ' ', status),
-    el('div', { class: 'meta' }, [job.location, fmtAgo(job.added), job.source].filter(Boolean).join(' · ')),
+    el('div', { class: 'title' },
+      job.score !== '' && job.score != null ? el('span', { class: 'badge', title: 'How well your CV fits (0–100)' }, 'Fit ' + job.score) : null,
+      ' ', job.title, ' · ', job.company, ' ', status),
+    el('div', { class: 'meta' }, [job.location, job.employer ? 'employer in ' + job.employer : '', job.salary, fmtAgo(job.added), job.source]
+      .filter(Boolean).join(' · ')),
+    job.fitNotes ? el('details', null, el('summary', { class: 'muted' }, 'Fit: strengths, gaps, CV tips'),
+      el('pre', { class: 'detail' }, job.fitNotes)) : null,
     job.eligible === 'relocate'
       ? el('div', { class: 'quote' }, '✈ Relocation: ', job.evidence || '')
       : job.evidence ? el('div', { class: 'quote' }, '“', job.evidence, '”') : null,

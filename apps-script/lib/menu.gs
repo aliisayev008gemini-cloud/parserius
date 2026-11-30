@@ -26,6 +26,10 @@ function setup(ctx) {
   const jobs = getOrCreate_(ss, TABS.JOBS);
   if (jobs.getLastRow() === 0) {
     jobs.getRange(1, 1, 1, COLS.length).setValues([COLS]).setFontWeight('bold');
+  } else {
+    // a sheet made by an older version: add the headers of columns added since (data stays in place)
+    const hdr = jobs.getRange(1, 1, 1, COLS.length).getValues()[0];
+    COLS.forEach((name, i) => { if (!String(hdr[i] || '').trim()) jobs.getRange(1, i + 1).setValue(name).setFontWeight('bold'); });
   }
   jobs.setFrozenRows(1);
   jobs.getRange(2, 1, jobs.getMaxRows() - 1, COLS.length).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
@@ -35,7 +39,8 @@ function setup(ctx) {
   jobs.getRange(2, C['My status'], jobs.getMaxRows() - 1, 1).setDataValidation(statusRule);
   const widths = { 'ID': 120, 'Source': 90, 'Added': 110, 'Posted': 110, 'Title': 260, 'Company': 160, 'Location': 170,
     'Job URL': 220, 'Apply type': 90, 'AI status': 90, 'Eligible': 70, 'Seniority': 80, 'Role match': 80,
-    'Blockers': 110, 'Evidence': 260, 'Reason': 260, 'Cover letter': 320, 'My status': 100, 'Notes': 200 };
+    'Blockers': 110, 'Evidence': 260, 'Reason': 260, 'Cover letter': 320, 'My status': 100, 'Notes': 200,
+    'Score': 60, 'Employer': 100, 'Salary': 150, 'Fit notes': 320, 'Status date': 110 };
   Object.keys(widths).forEach(k => jobs.setColumnWidth(C[k], widths[k]));
   jobs.hideColumns(C['Description']);
   const all = jobs.getRange(2, 1, jobs.getMaxRows() - 1, COLS.length);

@@ -84,7 +84,10 @@ window.Sections.preferences = {
       el('div', { class: 'row' },
         check('needsVisa', 'I need the employer to sponsor my work permit there'),
         check('visaUnmentionedOk', 'Keep jobs that say nothing about visas')),
-      err('needs_visa_sponsorship'), err('visa_not_mentioned_ok')));
+      err('needs_visa_sponsorship'), err('visa_not_mentioned_ok'),
+      ...text('minSalary', 'Lowest yearly gross salary I accept, in EUR (empty = any)', 'e.g. 40000'),
+      el('div', { class: 'muted' }, 'Only jobs that state a lower salary in EUR are dropped; most postings state none. Skilled-worker visas often require a minimum salary: check the current figure for your route.'),
+      err('min_salary')));
 
     // Avoid + search words
     root.appendChild(el('div', { class: 'card' },

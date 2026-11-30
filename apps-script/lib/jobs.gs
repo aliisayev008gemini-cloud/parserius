@@ -44,6 +44,8 @@ function jobView_(v) {
     eligible: String(g('Eligible')), seniority: String(g('Seniority')), roleMatch: String(g('Role match')),
     blockers: String(g('Blockers')), evidence: String(g('Evidence')), reason: String(g('Reason')),
     hasLetter: !!String(g('Cover letter') || '').trim(), myStatus: String(g('My status')), notes: String(g('Notes')),
+    score: g('Score') === '' || g('Score') == null ? '' : Number(g('Score')), employer: String(g('Employer') || ''),
+    salary: String(g('Salary') || ''), fitNotes: String(g('Fit notes') || ''), statusDate: isoOf_(g('Status date')),
   };
 }
 
@@ -136,20 +138,26 @@ function processNewJobs(ctx) {
         sh.getRange(row, C['AI status'], 1, 8).setValues([[ST.SKIPPED, '', '', '', '', '', safe_(pre), '']]);
         continue;
       }
-      let out;
+      let out, extra = ['', '', '', ''];
       try {
         const r = classify_(job, s, key, ctx);
         const d = decideMatch_(r, s);
+        let fit = null;
+        if (d.isMatch) {
+          try { fit = assessFit_(job, profile, s, key, ctx); } catch (e) { fit = null; } // a score is nice to have, never a reason to fail
+        }
         const letter = d.isMatch ? writeLetter_(job, profile, s, key, ctx) : '';
         if (d.isMatch) matches++;
         checked++;
         out = [d.isMatch ? ST.MATCH : ST.CHECKED, d.eligible, r.seniority, r.role_match ? 'yes' : 'no',
           d.blockers, safe_(d.evidence), safe_(r.reason), safe_(letter)];
+        extra = [fit ? fit.score : '', safe_(r.employer_country), safe_(salaryText_(r.salary)), safe_(fit ? fit.notes : '')];
       } catch (err) {
         errors++;
         out = [ST.ERROR, '', '', '', '', '', safe_(String(err.message || err).slice(0, 500)), ''];
       }
       sh.getRange(row, C['AI status'], 1, 8).setValues([out]);
+      sh.getRange(row, C['Score'], 1, 4).setValues([extra]);
     }
     if (todo.length) log_(ctx, 'processNewJobs', `checked ${checked}, matches ${matches}, errors ${errors}, still waiting ${countStatus_(sh, ST.NEW)}`);
   } finally {

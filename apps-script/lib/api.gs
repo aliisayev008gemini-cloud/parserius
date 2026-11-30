@@ -31,7 +31,7 @@ const ACTIONS = {
 };
 
 const MY_STATUSES = ['', 'applied', 'skip', 'interview', 'rejected', 'offer'];
-const NUMBER_SETTINGS = ['candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
+const NUMBER_SETTINGS = ['min_salary', 'candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
 const YES_NO_SETTINGS = ['needs_visa_sponsorship', 'visa_not_mentioned_ok'];
 const CV_MAX_CHARS = 50000;
 
@@ -126,6 +126,12 @@ function apiListJobs_(body, ctx) {
     if (q && [j.title, j.company, j.location].join(' ').toLowerCase().indexOf(q) === -1) return false;
     return true;
   });
+  if (body.sort === 'score') {
+    // best fit first; among equals, employers based in a relocation country, then the newest (stable sort)
+    const reloc = listSetting_(getSettings_(ctx).relocation_countries).map(c => c.toLowerCase());
+    const local = j => (reloc.indexOf(String(j.employer || '').toLowerCase()) !== -1 ? 1 : 0);
+    views.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || local(b) - local(a));
+  }
   return { ok: true, total: views.length, jobs: views.slice(offset, offset + limit) };
 }
 

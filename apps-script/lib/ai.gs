@@ -45,6 +45,8 @@ Return ONLY a JSON object with exactly these keys:
   "positive_evidence": string,${relocKeys}
   "excluded_industry": ${['""'].concat(industries.map(i => JSON.stringify(i))).join(' | ')},
   "required_other_language": string,
+  "employer_country": string,
+  "salary": {"min": number or null, "max": number or null, "currency": string, "period": "year" | "month" | "day" | "hour"} or null,
   "reason": string
 }
 
@@ -65,6 +67,8 @@ Answer "no" for everything else, including: jobs based in a region or a specific
 positive_evidence: if "yes", the exact quote from the posting or location field that proves it. If "no", an empty string.
 excluded_industry: ${industries.length ? `the matching value if the company works in one of these industries: ${industries.join(', ')} (e.g. betting or casino counts as gambling), otherwise "".` : 'always "".'}
 required_other_language: a language other than ${langList.join(' or ')} that is REQUIRED (not "nice to have"), else "".
+employer_country: the country where the hiring company is based (its headquarters, or the legal employer entity if the posting names one), in English, e.g. "Spain". "" if unclear.
+salary: only if the posting states pay for this job (gross amounts as written, currency as an ISO code like "EUR"); otherwise null.
 reason: one short sentence explaining the verdict.${relocRules}`;
 }
 
@@ -82,6 +86,8 @@ function classify_(job, s, key, ctx) {
     excluded_industry: String(r.excluded_industry || '').trim(),
     required_other_language: String(r.required_other_language || '').trim(),
     reason: String(r.reason || '').trim(),
+    employer_country: String(r.employer_country || '').trim().slice(0, 60),
+    salary: normalizeSalary_(r.salary),
     relocation_country: '',
     visa: 'not_mentioned',
     visa_evidence: String(r.visa_evidence || '').trim(),
@@ -126,8 +132,11 @@ function decideMatch_(v, s) {
     else visaBlocker = 'no visa sponsorship';
   }
   const eligible = remoteOk ? 'yes' : relocOk ? 'relocate' : 'no';
+  const minSalary = Number(s.min_salary) || 0;
+  const yearly = yearlyEur_(v.salary);
+  const salaryBlocker = minSalary && yearly !== null && yearly < minSalary ? `salary below ${minSalary} EUR/year` : '';
   const blockers = [v.excluded_industry, v.required_other_language ? 'requires ' + v.required_other_language : '',
-    remoteOk ? '' : visaBlocker].filter(Boolean).join(', ');
+    remoteOk ? '' : visaBlocker, salaryBlocker].filter(Boolean).join(', ');
   let evidence = remoteOk ? String(v.positive_evidence || '') : '';
   if (!remoteOk && v.relocation_country) {
     const quote = v.visa_evidence ? `: "${v.visa_evidence}"` : '';
@@ -144,18 +153,22 @@ function writeLetter_(job, profile, s, key, ctx) {
   const placeRule = relocating
     ? `- The candidate is relocating to ${reloc.join(' / ')} for this job: say so once, in one short sentence near the end. Do not mention visa, timezone or salary.`
     : '- Do not mention timezone, location, country, visa, relocation or salary.';
+  const lang = String(s.letter_language || 'auto').trim();
+  const langRule = /^(auto|)$/i.test(lang)
+    ? '- Write in the language the job posting is written in (e.g. Spanish for a posting in Spanish, English for one in English).'
+    : `- Write in ${lang}.`;
   const system = `You write short cover letters for job applications.
 Rules:
+${langRule}
 - At most ${words} words. Plain text, no headings, no bullet points, no placeholders like [Name].
-- Start with "Hello ${job.company ? job.company + ' team' : 'there'}," unless the posting names a hiring manager.
+- Greet the ${job.company ? job.company + ' team' : 'team'} (in English: "Hello ${job.company ? job.company + ' team' : 'there'},"; in Spanish: "Hola, equipo de ${job.company || '…'}:"), unless the posting names a hiring manager.
 - The first sentence must connect the candidate's real experience to this job's main need. No generic opening.
 - Use ONLY facts from the candidate profile. Never invent tools, numbers, employers, years or achievements. If the job needs something the candidate lacks, do not claim it.
 - Pick the 2–3 experiences most relevant to this job and name concrete tools or results from the profile.
 ${placeRule}
 - Avoid clichés. Never use: "I am writing to", "excited", "thrilled", "passionate", "dynamic", "fast-paced", "leverage", "synergy", "hit the ground running", "team player", "proven track record", "great fit", "perfect fit", "I believe I would", "dream job", "cutting-edge", "esteemed".
 - Tone: direct, confident, specific, like an engineer writing to engineers.
-- End with one short sentence offering a call, then a blank line, then:
-Best regards,
+- End with one short sentence offering a call, then a blank line, then "Best regards," (in Spanish: "Un saludo,"), a line break, and:
 ${s.signature || 'Your Name'}
 ${s.letter_extra_points ? '- Also: ' + s.letter_extra_points : ''}
 Return only the letter.`;
@@ -263,4 +276,63 @@ function todaysCost_(ctx) {
 function dailyBudget_(s) {
   const b = parseFloat(s.daily_ai_budget_usd);
   return isNaN(b) || b <= 0 ? 0.5 : b;
+}
+
+// ───────────── salary ─────────────
+
+/** The model's salary object → {min, max, currency, period} with numbers, or null. */
+function normalizeSalary_(x) {
+  if (!x || typeof x !== 'object') return null;
+  const num = v => { const n = Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return v === null || v === '' || !isFinite(n) || n <= 0 ? null : n; };
+  const min = num(x.min), max = num(x.max);
+  if (min === null && max === null) return null;
+  const cur = String(x.currency || '').trim().toUpperCase().replace('€', 'EUR').replace('$', 'USD').replace('£', 'GBP');
+  const period = ['year', 'month', 'day', 'hour'].indexOf(String(x.period || '').toLowerCase()) !== -1 ? String(x.period).toLowerCase() : 'year';
+  return { min, max, currency: cur, period };
+}
+
+/** "45000–55000 EUR/year". */
+function salaryText_(sal) {
+  if (!sal) return '';
+  const range = sal.min !== null && sal.max !== null && sal.min !== sal.max ? `${sal.min}–${sal.max}` : String(sal.max !== null ? sal.max : sal.min);
+  return `${range} ${sal.currency || ''}/${sal.period}`.replace(' /', ' /').trim();
+}
+
+/** The best stated pay per year in EUR, or null when unknown or not in EUR. */
+function yearlyEur_(sal) {
+  if (!sal || sal.currency !== 'EUR') return null;
+  const top = sal.max !== null ? sal.max : sal.min;
+  const per = { year: 1, month: 12, day: 220, hour: 1760 }[sal.period] || 1;
+  return top * per;
+}
+
+// ───────────── fit assessment (matches only) ─────────────
+
+/** How well the CV fits a matched job: {score 0–100, notes}. Uses the cheap model with the full CV. */
+function assessFit_(job, profile, s, key, ctx) {
+  const system = `You compare one candidate's CV with one job posting and help the candidate apply well.
+Return ONLY a JSON object:
+{"fit_score": integer 0-100, "strengths": [up to 3 short strings], "gaps": [up to 3 short strings], "cv_tips": [up to 3 short strings]}
+fit_score: 85-100 = meets nearly all must-haves with directly relevant experience; 65-84 = meets most must-haves; 40-64 = partial; below 40 = major must-haves missing.
+strengths: requirements of this job the CV clearly shows. gaps: must-haves the CV does not show.
+cv_tips: concrete changes to the CV for this application (what to move up, which true experience to name with the posting's words). Never suggest claiming anything the CV does not say.
+Judge only from what the CV says; never assume skills that are not written.`;
+  const user = `CV:
+${String(profile || '').slice(0, 20000)}
+
+JOB:
+Title: ${job.title}
+Company: ${job.company}
+Location: ${job.location}
+
+Description:
+${String(job.description || '').slice(0, 12000)}`;
+  const res = callLLM_(ctx, key, s.filter_model, system, user, { json: true, maxTokens: 1200, temperature: 0 });
+  recordCost_(ctx, 'fit', s.filter_model, res);
+  const r = parseJson_(res.text);
+  const score = Math.max(0, Math.min(100, Math.round(Number(r.fit_score) || 0)));
+  const list = v => (Array.isArray(v) ? v : []).map(x => String(x).trim()).filter(Boolean).slice(0, 3);
+  const notes = [['Strengths', list(r.strengths)], ['Gaps', list(r.gaps)], ['CV tips', list(r.cv_tips)]]
+    .filter(([, l]) => l.length).map(([h, l]) => h + ': ' + l.join('; ')).join('\n');
+  return { score, notes };
 }

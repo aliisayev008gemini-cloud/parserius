@@ -3,7 +3,7 @@
 const PREF_KEYS = ['candidate_country', 'candidate_timezone', 'candidate_years', 'candidate_summary', 'target_roles',
   'allowed_levels', 'work_languages', 'excluded_industries', 'regions_include_me', 'places_exclude_me',
   'priority_locations', 'board_keywords', 'relocation_countries', 'needs_visa_sponsorship', 'visa_not_mentioned_ok',
-  'company_boards'];
+  'min_salary', 'company_boards'];
 
 const RULE_KEYS = ['title_include', 'title_exclude', 'location_allow', 'location_deny', 'location_priority',
   'location_maybe', 'description_allow', 'workplace_deny', 'location_relocate'];
@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = [
   ['relocation_countries', '', 'Countries you want to move to for work, e.g. Spain. On-site, hybrid and remote jobs located there go to the AI, which checks visa sponsorship.'],
   ['needs_visa_sponsorship', 'yes', 'yes = you need the employer to sponsor a work permit in those countries (jobs that refuse sponsorship are not matches). no = you can already work there.'],
   ['visa_not_mentioned_ok', 'yes', 'yes = a job in a relocation country that says nothing about visas can still be a match (marked "visa not mentioned"). no = only jobs that offer sponsorship or relocation.'],
+  ['min_salary', '', 'Lowest yearly gross salary (EUR) you accept. A job that states a lower EUR salary is not a match; unknown salaries pass. Empty = off. Skilled-worker visas often have a salary floor: check the current figure for your route.'],
   ['company_boards', '', 'Company career boards to watch, comma-separated: greenhouse:slug, lever:slug, ashby:slug, or the board URL (e.g. https://jobs.ashbyhq.com/acme).'],
   // AI, letters, sources
   ['filter_model', 'google/gemini-2.5-flash', 'Cheap model that screens every job. Any model ID from openrouter.ai/models.'],
@@ -39,6 +40,7 @@ const DEFAULT_SETTINGS = [
   ['batch_size', '15', 'How many NEW jobs the AI checks per run (runs every 15 min).'],
   ['letter_max_words', '170', 'Cover letter length limit.'],
   ['letter_extra_points', '', 'Extra instructions for every letter.'],
+  ['letter_language', 'auto', 'Language of cover letters: auto (the language the job posting is written in), or a language name, e.g. English.'],
   ['signature', 'Your Name', 'Name under the letter. Add links on new lines if you want (LinkedIn, GitHub).'],
   ['daily_ai_budget_usd', '0.50', 'AI stops for the day once this much (USD) was spent today.'],
   ['max_age_days', '7', 'Jobs posted longer ago than this are skipped without AI. Jobs without a date are kept.'],

@@ -21,6 +21,8 @@ const COLS = [
   'ID', 'Source', 'Added', 'Posted', 'Title', 'Company', 'Location', 'Job URL', 'Apply type',
   'AI status', 'Eligible', 'Seniority', 'Role match', 'Blockers', 'Evidence', 'Reason', 'Cover letter',
   'My status', 'Notes', 'Description',
+  // added later (appended so older sheets keep their data in place; setup writes the missing headers)
+  'Score', 'Employer', 'Salary', 'Fit notes', 'Status date',
 ];
 const C = {};
 COLS.forEach((name, i) => { C[name] = i + 1; });

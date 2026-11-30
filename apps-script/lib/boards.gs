@@ -310,3 +310,27 @@ function fetchCompanyBoards_(boards, keepTitle) {
   if (failed.length && failed.length === boards.length) throw new Error('all boards failed: ' + failed.join(', ').slice(0, 150));
   return failed.length ? { jobs: out, note: 'failed: ' + failed.join(', ').slice(0, 150) } : out;
 }
+
+/**
+ * Suggested company career boards per relocation country (lower-case English name): employers whose public
+ * board listed jobs located there when checked (2026-11-30). The dashboard offers them as one-click picks.
+ */
+const COMPANY_SUGGESTIONS = {
+  spain: [
+    ['greenhouse:ebury', 'Ebury'], ['ashby:preply', 'Preply'], ['greenhouse:scopely', 'Scopely'], ['greenhouse:feverup', 'Fever'],
+    ['ashby:docplanner', 'Docplanner'], ['ashby:qonto', 'Qonto'], ['greenhouse:wallapop', 'Wallapop'], ['ashby:perk', 'Perk (TravelPerk)'],
+    ['greenhouse:n26', 'N26'], ['greenhouse:bitpanda', 'Bitpanda'], ['ashby:amenitiz', 'Amenitiz'], ['lever:lodgify', 'Lodgify'],
+    ['greenhouse:elastic', 'Elastic'], ['greenhouse:celonis', 'Celonis'], ['greenhouse:cabify', 'Cabify'], ['lever:jobandtalent', 'Jobandtalent'],
+    ['greenhouse:typeform', 'Typeform'], ['greenhouse:sumup', 'SumUp'], ['greenhouse:gitlab', 'GitLab'], ['greenhouse:datadog', 'Datadog'],
+    ['greenhouse:newrelic', 'New Relic'], ['greenhouse:catawiki', 'Catawiki'], ['lever:contentsquare', 'Contentsquare'], ['lever:tinybird', 'Tinybird'],
+  ],
+};
+
+/** Suggestions for the person's relocation countries: [{country, board, name}]. */
+function companySuggestions_(s) {
+  const out = [];
+  listSetting_(s.relocation_countries).forEach(c => {
+    (COMPANY_SUGGESTIONS[c.toLowerCase()] || []).forEach(([board, name]) => out.push({ country: c, board, name }));
+  });
+  return out;
+}

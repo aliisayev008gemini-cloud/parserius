@@ -185,6 +185,7 @@ function apiGetPreferences_(body, ctx) {
     ok: true, prefs, settings, overrides, help,
     generated: generateRules_(s),
     catalog: ROLE_CATALOG.map(f => ({ id: f.id, label: f.label, group: f.group, linkedin: f.linkedin })),
+    companySuggestions: companySuggestions_(s),
   };
 }
 

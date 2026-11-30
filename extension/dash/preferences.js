@@ -27,6 +27,25 @@ window.Sections.preferences = {
         el('div', null, ...text('languages', 'Languages I work in', 'e.g. English, Georgian'), err('work_languages'))),
       ...text('summary', 'One line about me (for the AI)', 'e.g. Backend engineer, Python and Go'), err('candidate_summary')));
 
+    // Company boards: a text field plus one-click suggestions for the relocation countries
+    function companyFields() {
+      const [label, input] = text('companyBoards', 'Company career boards (comma-separated)', 'e.g. greenhouse:acme, https://jobs.lever.co/example');
+      const sugg = r.companySuggestions || [];
+      if (!sugg.length) return [label, input, el('div', { class: 'muted' }, 'Tip: fill in a country you want to move to and save; suggested employers there appear here.')];
+      const has = b => splitList(form.companyBoards).some(x => x.toLowerCase() === b.toLowerCase());
+      const boxes = sugg.map(x => el('label', { class: 'check' },
+        el('input', { type: 'checkbox', checked: has(x.board), onchange: ev => {
+          const list = splitList(form.companyBoards).filter(b => b.toLowerCase() !== x.board.toLowerCase());
+          if (ev.target.checked) list.push(x.board);
+          form.companyBoards = list.join(', ');
+          input.value = form.companyBoards;
+        } }), x.name));
+      const country = sugg[0].country;
+      return [label, input,
+        el('div', { class: 'muted', style: 'margin-top:8px' }, `Employers with open jobs in ${country} (checked 2026-11-30). Tick to watch their boards:`),
+        el('div', { class: 'roles' }, boxes)];
+    }
+
     // Roles
     const roleBoxes = [];
     let lastGroup = '';
@@ -75,7 +94,7 @@ window.Sections.preferences = {
       ...text('keywords', 'Extra words to search the job boards for', 'e.g. django, terraform'), err('board_keywords'),
       el('h2', { style: 'margin-top:14px' }, 'Companies to watch'),
       el('div', { class: 'muted' }, 'Career boards on Greenhouse, Lever or Ashby. Paste the board URL (e.g. https://jobs.ashbyhq.com/acme) or write greenhouse:acme, lever:acme, ashby:acme. Only titles matching your roles are kept.'),
-      ...text('companyBoards', 'Company career boards (comma-separated)', 'e.g. greenhouse:acme, https://jobs.lever.co/example'), err('company_boards')));
+      ...companyFields(), err('company_boards')));
 
     // Advanced
     const settings = Object.assign({}, r.settings);

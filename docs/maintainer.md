@@ -79,8 +79,9 @@ Run this 15-minute spike once, in your own Google account, and fill in the resul
 - **Check 1 or 4 fails:** stop. The library approach is unsafe; ship the pasted-code version only.
 - **Check 2 fails:** move trigger creation into `Stub.gs`. The library would still list and
   delete triggers via `ctx.script`.
-- **Check 3 fails:** nothing to change. "Connect extension" already asks for the web app URL once
-  when it can't read an `/exec` URL by itself.
+- **Check 3 fails:** nothing to change. "Connect extension" never relies on `getUrl()`: it always
+  asks for the URL from Manage deployments, because `getUrl()` was seen returning an `/exec` URL
+  that gives a 404.
 - **Check 5 fails:** pass `SpreadsheetApp` and `HtmlService` in `ctx` as well.
 
 ## Publish the library

@@ -16,6 +16,8 @@ LinkedIn (Chrome extension, gentle, human-like) ──────────�
 
 Each person runs **their own copy**: their own sheet, their own AI key, their own Chrome profile. Nobody sees anyone else's jobs, CV or keys.
 
+**New here?** Follow the [step-by-step setup guide](docs/setup-guide.md), which has a check after every step. More docs are in [docs/](docs/README.md): [architecture](docs/architecture.md), [web app API](docs/api.md), [development](docs/development.md).
+
 ---
 
 ## Contents
@@ -78,9 +80,9 @@ The extension talks to your sheet through a private web address.
 1. In the sheet, open **Extensions → Apps Script**.
 2. Click **Deploy → New deployment**, click the **⚙️ gear**, and choose **Web app**.
 3. Set **Execute as: Me** and **Who has access: Anyone**, then click **Deploy**. Allow the permissions if asked.
-4. Back in the sheet, click **Job Parser → Connect extension**.
-   - If it asks for the web app URL, copy it from **Deploy → Manage deployments**. It ends with `/exec`.
-5. A window shows your **connect code** (it starts with `PRS1.`). Keep it open for step 5.
+4. Click **Copy** under **Web app → URL**. It ends with `/exec`. To check it, open it in an Incognito window: you should see `{"ok":true,"service":"job-parser","version":2}`.
+5. Back in the sheet, click **Job Parser → Connect extension** and paste that URL when it asks. Always take the URL from **Deploy → Manage deployments**.
+6. A window shows your **connect code** (it starts with `PRS1.`). Keep it open for step 5.
 
 > 🔒 "Anyone" only means the address can be reached. Without your token, which is inside the connect code, the sheet refuses everything. The address can never reveal your OpenRouter key.
 
@@ -218,7 +220,9 @@ All these settings are also rows in the sheet's **Settings** tab.
 | No **Job Parser** menu | Reload the sheet and wait 5–10 s. |
 | Dashboard: **"Your sheet code is out of date"** | Update the sheet code (section 10). For pasted code, also make a **new deployment version**. |
 | Dashboard: "bad token" | In the sheet, click **Job Parser → Connect extension** and paste the new code in **Connection**. |
-| Dashboard: "isn't JSON (HTTP 404)" | The web app isn't public. Check **Deploy → Manage deployments**: Who has access must be **Anyone**. |
+| Dashboard: "web app was not found (HTTP 404)" | The connect code points to a wrong URL. Copy the URL from **Deploy → Manage deployments**, check it in Incognito, run **Connect extension** again and paste the **new** code. |
+| Dashboard: "isn't JSON" | **Who has access** isn't **Anyone**, or the code has an error. Open the URL in Incognito to see the page. |
+| Changed the code, but nothing changed | The web app runs the deployed version: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. |
 | Log: **"Finish your preferences in the dashboard"** | Set at least your country and roles in **Preferences**. |
 | Log: **"Daily AI budget reached"** | Wait until tomorrow, or raise `daily_ai_budget_usd` in **Preferences → Advanced**. |
 | ✖ in **Test models** | Wrong model ID or no credit. Pick a model at openrouter.ai/models and put its ID in **Preferences → Advanced**. |
@@ -267,6 +271,7 @@ extension/
   popup.html/.js       Small popup: status, start/stop, open the dashboard
   dashboard.html/.js/.css, dash/*.js   The dashboard
 tests/                 Automated tests (run with: npm test, Node 20+)
+docs/                  Setup guide, architecture, web app API, development notes (start at docs/README.md)
 docs/maintainer.md     For whoever publishes the library, template and releases
 version.json           Latest versions, read by the dashboard
 ```

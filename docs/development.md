@@ -121,13 +121,15 @@ From the design spec (section 8):
      - data science and AI roles: an AI / LLM family, Spanish titles
      - new sources: Jobicy, Adzuna (optional key) and company career boards (Greenhouse, Lever, Ashby)
      - LinkedIn searches per relocation country
+     - suggested Spain employers (verified company boards), fit score and CV tips, ranking,
+       employer country and salary with a salary floor, letters in the posting's language,
+       application tracker with follow-ups, daily email digest, cross-source duplicates
+       (see [the plan](superpowers/plans/2026-11-30-spain-offer.md))
      - Arbeitnow was checked and dropped: almost all of its jobs are German-language DACH roles.
-   - fit score and ranking; salary and employment type; must-haves, deal-breakers and a company blocklist
-   - daily email digest
-   - application tracker
+   - employment type; must-haves, deal-breakers and a company blocklist
    - CV import from PDF
    - letter language and on-request letters
-   - cross-source duplicates and CSV export
+   - CSV export
    - more sources: InfoJobs (Spain; needs an approved developer app), EURES
    - a LinkedIn search builder
 3. **Milestone 3, "it learns what I like":**

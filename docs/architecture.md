@@ -55,7 +55,9 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
      (Greenhouse, Lever and Ashby public APIs; only titles matching your roles are kept, up to 25
      boards per run).
    - The extension adds LinkedIn jobs one at a time with the `add` action.
-2. **De-duplicate.** The job ID (`li:123`, `remotive:456`, …) must be new. The extension also asks
+2. **De-duplicate.** The job ID (`li:123`, `remotive:456`, …) must be new, and the same company +
+   title (`sameJobKey_`: legal suffixes and gender tags ignored) must not have come from another source
+   in the last 30 days. The extension also asks
    the sheet (`check`) which cards are already known by ID or by `company|title`, so it doesn't
    open them.
 3. **Free rules** (`prefilter_` in `rules.gs`). Regexes generated from the preferences:
@@ -73,8 +75,13 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
       `not_mentioned` when `visa_not_mentioned_ok`, or anything when `needs_visa_sponsorship` is no),
       role match, an allowed level, no excluded industry, and no required language the person doesn't
       speak. The **Eligible** column says `yes` (remote), `relocate` or `no`.
-   4. For a MATCH, `writeLetter_` asks `letter_model` for a cover letter, using only the CV
-      (Profile tab).
+   4. For a MATCH, `assessFit_` asks `filter_model` to compare the full CV with the job (Score,
+      Fit notes; a failure there never fails the job), then `writeLetter_` asks `letter_model`
+      for a cover letter in the posting's language, using only the CV (Profile tab).
+   5. Every checked job also gets `Employer` (the hiring company's country) and `Salary` when stated;
+      `min_salary` turns a lower stated EUR salary into a blocker.
+   6. After the batch, `maybeSendDigest_` emails the day's new matches once a day after
+      `digest_hour`, when `digest_email` is set.
 5. **Budget.** Every AI call adds a row to the **Cost** tab (OpenRouter returns the exact cost; if
    not, `estimateCost_` uses the model's price list). Once today's total reaches
    `daily_ai_budget_usd`, AI work stops until tomorrow (in the spreadsheet's timezone).
@@ -85,7 +92,7 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
 
 | What | Where | Notes |
 |---|---|---|
-| Jobs, statuses, letters | Sheet → **Jobs** tab | 20 columns, see `COLS` in `core.gs`. `Description` is hidden. |
+| Jobs, statuses, letters | Sheet → **Jobs** tab | 25 columns, see `COLS` in `core.gs`. `Description` is hidden. Columns added later (`Score`, `Employer`, `Salary`, `Fit notes`, `Status date`) come after it, so older sheets keep their data in place; `setup` writes their headers. |
 | Open matches | Sheet → **Matches** tab | A `FILTER` formula over Jobs. It's only a view. |
 | Preferences, settings, rule overrides | Sheet → **Settings** tab | Key / Value / What it does. `DEFAULT_SETTINGS` in `settings.gs`. |
 | CV | Sheet → **Profile** tab, cell A2 | Plain text, up to 50 000 characters. |
@@ -95,7 +102,7 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
 | Adzuna key (optional) | Script properties `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Write-only (`setSourceKeys`). Never logged: Adzuna errors don't include the URL. |
 | Extension token | Script properties `EXT_TOKEN` | Every request must carry it. |
 | Web app URL | Script properties `WEB_APP_URL` | Only remembered. The connect code always uses the URL the person pastes. |
-| Run state | Script properties `LAST_FETCH`, `LAST_AI`, `SOURCE_HEALTH`, `BUSY_UNTIL`, `RUN_ONCE`, `BUDGET_LOGGED`, `MODEL_PRICES`, `SHEET_ID`, `PREFS_SCHEMA`, `SOURCES_SCHEMA` | |
+| Run state | Script properties `LAST_FETCH`, `LAST_AI`, `SOURCE_HEALTH`, `BUSY_UNTIL`, `RUN_ONCE`, `BUDGET_LOGGED`, `MODEL_PRICES`, `SHEET_ID`, `PREFS_SCHEMA`, `SOURCES_SCHEMA`, `DIGEST_DAY`, `DIGEST_SINCE` | |
 | Web app URL + token (copy) | Chrome `storage.local` → `settings` | Set by the connect code. |
 | LinkedIn searches and limits | Chrome `storage.local` → `settings.searches`, `settings.limits` | |
 | LinkedIn session state | Chrome `storage.local` → `state` | Counters per day, cooldown, current session. |
@@ -114,7 +121,7 @@ Every job, whatever its source, ends up as one row in the **Jobs** tab and moves
 | `boards.gs` | `boardQueries_`, `parseCompanyBoards_` and the fetchers (seven sources). `fetchBoards` records the health of each source. |
 | `jobs.gs` | Adding jobs (`addJobs_`, lock-protected), `processNewJobs`, `retryErrors`, `reapplyRules`, the dashboard's job views. |
 | `api.gs` | The web app: `doPost` routes `{token, action, …}` to the `ACTIONS` map. `doGet` is a health check. `CODE_VERSION`. See [api.md](api.md). |
-| `menu.gs` | The **Job Parser** sheet menu, `setup`, key and model test, schedule (triggers), "run now", **Connect extension**. |
+| `menu.gs` | The `onEdit` simple trigger (stamps `Status date` when `My status` is edited by hand), the **Job Parser** sheet menu, `setup`, key and model test, schedule (triggers), "run now", **Connect extension**. |
 
 Apps Script loads every `.gs` file into **one global scope**, in alphabetical order. So:
 

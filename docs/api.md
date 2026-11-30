@@ -41,18 +41,19 @@ Content-Type: text/plain;charset=utf-8      ← not application/json: avoids a C
 | Action | Params | Returns |
 |---|---|---|
 | `info` | none | `version`, `counts` per AI status, `openMatches`, `lastFetch`, `lastAi`, `schedule` (bool), `keySet`, `adzunaSet`, `prefsComplete`, `costToday`, `budget`, `sources` (health per job board) |
-| `listJobs` | `limit` (1–200, default 50), `offset`, `status`, `source`, `myStatus` (`open` = not applied/skip/rejected), `q` (search in title/company/location) | `total`, `jobs` (newest first, without description or letter) |
+| `listJobs` | `limit` (1–200, default 50), `offset`, `status`, `source`, `myStatus` (`open` = not applied/skip/rejected), `q` (search in title/company/location), `sort` (`score` = best fit first, employers in a relocation country first among equals) | `total`, `jobs` (newest first unless sorted, without description or letter; with `score`, `employer`, `salary`, `fitNotes`, `statusDate`) |
 | `getJob` | `id` | `job`, including `letter` and `description` |
 | `getLog` | `limit` (1–1000, default 200) | `lines: [{time, fn, message}]`, newest first |
 | `getCost` | `days` (1–365, default 30) | `days: [{date, cost, calls}]`, `today`, `budget` |
-| `getPreferences` | none | `prefs`, `settings`, `overrides`, `help` (text per key), `generated` (rules from preferences), `catalog` (role families) |
+| `getPreferences` | none | `prefs`, `settings`, `overrides`, `help` (text per key), `generated` (rules from preferences), `catalog` (role families), `companySuggestions` (`[{country, board, name}]` for the relocation countries) |
+| `applications` | none | `counts` (`applied`, `interview`, `offer`, `rejected`), `followUps` (applied jobs older than `follow_up_days`, oldest first), `followUpDays` |
 | `getProfile` | none | `cv` |
 
 ### Dashboard: write
 
 | Action | Params | Returns / notes |
 |---|---|---|
-| `updateJob` | `id`, and any of `myStatus` (`''`, `applied`, `skip`, `interview`, `rejected`, `offer`), `notes`, `letter` | `{ok}` |
+| `updateJob` | `id`, and any of `myStatus` (`''`, `applied`, `skip`, `interview`, `rejected`, `offer`), `notes`, `letter`, `followedUp` (true = restart the follow-up clock and note it) | `{ok}`. A changed `myStatus` stamps `Status date`. |
 | `regenerateLetter` | `id` | `letter`. Refused when the daily budget is reached. |
 | `savePreferences` | any of `prefs`, `settings`, `overrides` (objects of key → value) | `generated`. Validates everything first and writes nothing if any key is unknown, a number field isn't a number ≥ 0, or an override isn't a valid regex, or `needs_visa_sponsorship` / `visa_not_mentioned_ok` isn't `yes` or `no` (`field` names the bad one). |
 | `saveProfile` | `cv` (≤ 50 000 chars) | `{ok}` |

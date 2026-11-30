@@ -119,9 +119,18 @@ Pin it: click the 🧩 puzzle icon, then the 📌 next to **Parserius**.
 
 Open the **Dashboard**:
 
-- **Matches** shows jobs you can apply to, with a cover letter for each.
-  - Read the job, edit or regenerate the letter, and apply **yourself**.
+- **Matches** shows jobs you can apply to, **best fit first**, with a cover letter for each.
+  - Each match has a **Fit** score (0–100) from your CV, and under **Fit** its strengths, gaps and
+    **CV tips**: what to move up or name in your CV for this job.
+  - It also shows where the employer is based and the salary, when the posting says.
+  - Read the job, edit or regenerate the letter, and apply **yourself**. Letters are written in the
+    posting's language (`letter_language`).
   - Then click **Applied** or **Skip**.
+  - **Your applications** at the top counts applied / interview / offer / rejected, and lists
+    applications with no news after `follow_up_days` (default 7) under **Follow up**.
+- **Daily email (optional):** set `digest_email` in Preferences → Advanced to get the day's new
+  matches by email, best fit first, after `digest_hour`. The first time, run **Job Parser → Setup**
+  in the sheet and allow sending email.
 - **Jobs** shows everything in your sheet, with filters.
   - Click a row to see why it was skipped or matched.
   - **Retry errors** and **Re-apply rules** are here too.
@@ -159,6 +168,8 @@ The extension **never clicks Apply, Easy Apply, Save or Dismiss**. It only click
 
 They're generated from your preferences.
 
+The same job found on two sources (e.g. LinkedIn and a company board) within 30 days is added once.
+
 **Then the AI** marks a job **MATCH** (with a cover letter) only if **all** of this is true:
 
 - **Role:** it's mainly one of your roles.
@@ -185,6 +196,16 @@ These matches show **Eligible = relocate** and an Evidence line like `Spain · v
 cover letter says once that you're relocating, and never mentions visas. For Spain, the free rules
 know its main cities and regions (Madrid, Barcelona, Cataluña, …). For other countries, they match the
 country name, so add the cities you care about to **Always check jobs located in**.
+
+**Salary.** If you set a minimum yearly salary (EUR), a job that states a lower EUR salary isn't a match.
+Most postings state none, and those pass.
+
+**After a match**, the cheap model compares the job with your whole CV and gives the **Fit** score
+and notes. Only matches get this extra call.
+
+**Companies to watch.** In Preferences, tick employers suggested for your relocation country
+(for Spain: 24 companies whose career boards listed jobs there), or add any Greenhouse, Lever or
+Ashby board.
 
 ---
 

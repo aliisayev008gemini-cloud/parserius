@@ -35,6 +35,8 @@ async function postToSheet(body) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ ...body, token: settings.token }),
       redirect: 'follow',
+      // No Google cookies: with several signed-in accounts Apps Script answers 404. "Anyone" needs none.
+      credentials: 'omit',
       signal: ctrl.signal,
     });
   } catch (e) {
@@ -44,6 +46,9 @@ async function postToSheet(body) {
     clearTimeout(timer);
   }
   const text = await r.text();
+  if (r.status === 404) {
+    return { ok: false, error: 'Your sheet web app was not found (HTTP 404). In Apps Script open Deploy → Manage deployments, check it is a Web app with "Who has access: Anyone", and connect again with a fresh code.' };
+  }
   try {
     return JSON.parse(text);
   } catch (e) {

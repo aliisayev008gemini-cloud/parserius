@@ -52,6 +52,16 @@ test('background posts to the sheet with the token', { timeout: 3000 }, async ()
   assert.equal(seen.url, URL);
   assert.deepEqual(JSON.parse(seen.init.body), { action: 'info', token: 'tok' });
   assert.ok(seen.init.signal);
+  // with cookies, a browser signed into several Google accounts gets HTTP 404 from Apps Script
+  assert.equal(seen.init.credentials, 'omit');
+});
+
+test('background explains a 404 from the web app in plain words', { timeout: 3000 }, async () => {
+  const ext = bg({ settings: { webAppUrl: URL, token: 'tok' } }, async () => ({ status: 404, text: async () => '<html>Sorry</html>' }));
+  const r = await send(ext, { type: 'sheet', body: {} });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /HTTP 404/);
+  assert.match(r.error, /Manage deployments/);
 });
 
 test('background gives up after the timeout with a plain message', { timeout: 3000 }, async () => {

@@ -198,6 +198,7 @@ function loadLib(opts = {}) {
   const ui = new FakeUi();
   const lock = { waitLock() {}, tryLock() { return true; }, releaseLock() {} };
   const fetches = [];
+  const mails = [];
   const routes = Object.assign({}, opts.routes);
 
   const globals = {
@@ -235,6 +236,7 @@ function loadLib(opts = {}) {
     },
     HtmlService: { createHtmlOutput: html => { const o = chain({ html: String(html), getContent: () => o.html }); return o; } },
     Logger: { log: () => {} },
+    MailApp: { sendEmail: (to, subject, body) => { mails.push({ to, subject, body }); } },
     Session: { getScriptTimeZone: () => 'UTC' },
   };
 
@@ -244,7 +246,7 @@ function loadLib(opts = {}) {
   const g = factory(...names.map(n => globals[n]));
   const ctx = { __parserius: true, ss, props, script, lock: () => lock, ui: () => ui };
   return {
-    ctx, ss, props, script, ui, fetches, routes, g,
+    ctx, ss, props, script, ui, fetches, mails, routes, g,
     call: (fn, ...args) => g(fn)(...args),
     values: name => { const sh = ss.getSheetByName(name); return sh ? sh.rows.map(r => r.slice()) : null; },
   };

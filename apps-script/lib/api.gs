@@ -32,7 +32,7 @@ const ACTIONS = {
 };
 
 const MY_STATUSES = ['', 'applied', 'skip', 'interview', 'rejected', 'offer'];
-const NUMBER_SETTINGS = ['follow_up_days', 'min_salary', 'candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
+const NUMBER_SETTINGS = ['digest_hour', 'follow_up_days', 'min_salary', 'candidate_years', 'daily_ai_budget_usd', 'batch_size', 'letter_max_words', 'max_age_days', 'description_max_chars'];
 const YES_NO_SETTINGS = ['needs_visa_sponsorship', 'visa_not_mentioned_ok'];
 const CV_MAX_CHARS = 50000;
 
@@ -274,6 +274,8 @@ function apiSavePreferences_(body, ctx) {
       if (allowed.indexOf(k) === -1) return { ok: false, error: 'unknown setting: ' + k, field: k };
       const v = String(obj[k] == null ? '' : obj[k]).trim();
       if (NUMBER_SETTINGS.indexOf(k) !== -1 && v !== '' && !(Number(v) >= 0)) return { ok: false, error: k + ' must be a number (0 or more)', field: k };
+      if (k === 'digest_email' && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return { ok: false, error: 'digest_email is not an email address', field: k };
+      if (k === 'digest_hour' && v !== '' && !(Number(v) >= 0 && Number(v) <= 23)) return { ok: false, error: 'digest_hour must be 0 to 23', field: k };
       if (YES_NO_SETTINGS.indexOf(k) !== -1 && v !== '' && !/^(yes|no)$/i.test(v)) return { ok: false, error: k + ' must be yes or no', field: k };
       if (RULE_KEYS.indexOf(k) !== -1 && v) {
         try { new RegExp(v, 'i'); } catch (e) { return { ok: false, error: k + ' is not a valid regex', field: k }; }

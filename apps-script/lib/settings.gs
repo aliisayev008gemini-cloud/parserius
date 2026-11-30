@@ -40,6 +40,8 @@ const DEFAULT_SETTINGS = [
   ['batch_size', '15', 'How many NEW jobs the AI checks per run (runs every 15 min).'],
   ['letter_max_words', '170', 'Cover letter length limit.'],
   ['letter_extra_points', '', 'Extra instructions for every letter.'],
+  ['digest_email', '', 'Email address for a daily digest of new matches (best fit first). Empty = no email. Sending needs a one-time permission: run Job Parser → Setup after updating.'],
+  ['digest_hour', '8', 'Hour of the day (0-23, the sheet time zone) after which the daily digest is sent.'],
   ['follow_up_days', '7', 'Days after applying with no news before a job shows under "Follow up" in the dashboard.'],
   ['letter_language', 'auto', 'Language of cover letters: auto (the language the job posting is written in), or a language name, e.g. English.'],
   ['signature', 'Your Name', 'Name under the letter. Add links on new lines if you want (LinkedIn, GitHub).'],

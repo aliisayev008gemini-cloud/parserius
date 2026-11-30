@@ -164,6 +164,52 @@ function processNewJobs(ctx) {
     props.setProperty('LAST_AI', new Date().toISOString());
     props.deleteProperty('BUSY_UNTIL');
   }
+  try { maybeSendDigest_(ctx); } catch (err) { log_(ctx, 'digest', 'Could not send: ' + String(err.message || err).slice(0, 200)); }
+}
+
+// ───────────── daily email digest ─────────────
+
+/**
+ * Once a day, at or after digest_hour (spreadsheet time zone), emails the open matches added since the
+ * last digest, best fit first, plus how many applications need a follow-up. Off while digest_email is empty.
+ * Runs from processNewJobs (every 15 minutes), so it needs no trigger of its own.
+ */
+function maybeSendDigest_(ctx, now) {
+  const s = getSettings_(ctx);
+  const to = String(s.digest_email || '').trim();
+  if (!to) return false;
+  now = now || new Date();
+  const tz = ctx.ss.getSpreadsheetTimeZone();
+  const day = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const hour = Number(Utilities.formatDate(now, tz, 'HH'));
+  const wanted = Math.min(23, Math.max(0, Number(s.digest_hour) || 0));
+  if (hour < wanted || ctx.props.getProperty('DIGEST_DAY') === day) return false;
+  const since = Date.parse(ctx.props.getProperty('DIGEST_SINCE') || '') || 0;
+  const fresh = readJobRows_(ctx).map(jobView_)
+    .filter(j => j.status === ST.MATCH && isOpen_(j.myStatus) && Date.parse(j.added) > since)
+    .sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+  ctx.props.setProperty('DIGEST_DAY', day); // one try per day, also when there is nothing to send
+  if (!fresh.length) return false;
+  const follow = apiApplications_({}, ctx).followUps.length;
+  const lines = fresh.slice(0, 15).map(j => [
+    `${j.score !== '' ? '[Fit ' + j.score + '] ' : ''}${j.title} · ${j.company}`,
+    `   ${[j.location, j.salary, j.employer ? 'employer in ' + j.employer : ''].filter(Boolean).join(' · ')}`,
+    j.evidence ? `   ${j.eligible === 'relocate' ? 'Relocation: ' : ''}${j.evidence}` : '',
+    j.url ? `   ${j.url}` : '',
+  ].filter(Boolean).join('\n'));
+  const body = [
+    `${fresh.length} new match${fresh.length === 1 ? '' : 'es'} since the last digest, best fit first:`,
+    '',
+    lines.join('\n\n'),
+    fresh.length > 15 ? `\n…and ${fresh.length - 15} more in the dashboard.` : '',
+    follow ? `\n${follow} application${follow === 1 ? '' : 's'} waiting for a follow-up (dashboard → Matches).` : '',
+    '\nRead the cover letters and mark jobs as applied in the Parserius dashboard.',
+  ].filter(x => x !== '').join('\n');
+  const mail = ctx.mail || MailApp;
+  mail.sendEmail(to, `Parserius: ${fresh.length} new match${fresh.length === 1 ? '' : 'es'}`, body);
+  ctx.props.setProperty('DIGEST_SINCE', now.toISOString());
+  log_(ctx, 'digest', `Sent ${fresh.length} matches to the digest address`);
+  return true;
 }
 
 /** Sets ERROR rows back to NEW so the AI tries them again. Returns how many. */

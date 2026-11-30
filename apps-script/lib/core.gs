@@ -53,7 +53,7 @@ function resolveCtx_(x) {
 
 /** Private state that belongs to one sheet; a copy of the sheet must not keep it. */
 const SHEET_PRIVATE_PROPS = ['EXT_TOKEN', 'WEB_APP_URL', 'OPENROUTER_KEY', 'ADZUNA_APP_ID', 'ADZUNA_APP_KEY', 'MODEL_PRICES', 'SOURCE_HEALTH', 'LAST_FETCH',
-  'LAST_AI', 'RUN_ONCE', 'BUDGET_LOGGED', 'BUSY_UNTIL'];
+  'LAST_AI', 'RUN_ONCE', 'BUDGET_LOGGED', 'BUSY_UNTIL', 'DIGEST_DAY', 'DIGEST_SINCE'];
 
 /**
  * "Make a copy" of a sheet copies its script properties too. If these properties were made for another

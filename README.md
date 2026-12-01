@@ -109,7 +109,7 @@ OpenRouter lets the sheet talk to AI models (Gemini, Claude, GPT…) with one ke
 2. Paste the key and click **OK**. You see **"Key saved"**. The key is now stored in the script's private settings, not in any cell.
 3. Click **Job Parser → 3. Test OpenRouter models**.
 4. You should see two green checkmarks ✅ (one for the "filter" model, one for the "letter" model).
-   - If you see ❌: open the **Settings** tab, go to **https://openrouter.ai/models**, pick another model, copy its ID (e.g. `google/gemini-2.5-flash`), paste it into the `filter_model` or `letter_model` row, and test again.
+   - If you see ❌: open the **Settings** tab, go to **https://openrouter.ai/models**, pick another model, copy its ID (e.g. `anthropic/claude-haiku-5.5`), paste it into the `filter_model` or `letter_model` row, and test again.
 
 ---
 
@@ -253,8 +253,8 @@ A job becomes a **MATCH** (green, with a cover letter) only if **all** of this i
 
 | Setting | What it does | Default |
 |---|---|---|
-| `filter_model` | Cheap AI model that checks every job | `google/gemini-2.5-flash` |
-| `letter_model` | Better AI model for cover letters (matches only) | `anthropic/claude-sonnet-4.5` |
+| `filter_model` | Cheap AI model that checks every job | `anthropic/claude-haiku-5.5` |
+| `letter_model` | Better AI model for cover letters (matches only) | `anthropic/claude-sonnet-5.5` |
 | `batch_size` | Jobs the AI checks per run (every 15 min) | `15` |
 | `letter_max_words` | Cover letter length | `170` |
 | `letter_extra_points` | Extra instructions for every letter | empty |

@@ -29,8 +29,8 @@ COLS.forEach((name, i) => { C[name] = i + 1; });
 const ST = { NEW: 'NEW', SKIPPED: 'SKIPPED', CHECKED: 'CHECKED', MATCH: 'MATCH', ERROR: 'ERROR' };
 
 const DEFAULT_SETTINGS = [
-  ['filter_model', 'google/gemini-2.5-flash', 'Cheap model that screens every job. Any model ID from openrouter.ai/models.'],
-  ['letter_model', 'anthropic/claude-sonnet-4.5', 'Stronger model, used only for matches (cover letters).'],
+  ['filter_model', 'anthropic/claude-haiku-5.5', 'Cheap model that screens every job. Any model ID from openrouter.ai/models.'],
+  ['letter_model', 'anthropic/claude-sonnet-5.5', 'Stronger model, used only for matches (cover letters).'],
   ['batch_size', '15', 'How many NEW jobs the AI checks per run (runs every 15 min).'],
   ['letter_max_words', '170', 'Cover letter length limit.'],
   ['letter_extra_points', '', 'Extra instructions for every letter.'],
